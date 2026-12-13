@@ -146,7 +146,7 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (ValueError, psycopg.Error, SQLAlchemyError, OSError, subprocess.TimeoutExpired):
+    except ValueError, psycopg.Error, SQLAlchemyError, OSError, subprocess.TimeoutExpired:
         raise SystemExit(
             "Restore verification failed. Use a trusted dump, matching code and local PostgreSQL tools; no existing database was restored over."
         ) from None

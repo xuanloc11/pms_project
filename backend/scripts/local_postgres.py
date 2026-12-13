@@ -9,10 +9,12 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import quote
 
 BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND))
 CLUSTER = BACKEND / ".local-postgres"
 DATA = CLUSTER / "data"
 ADMIN = "pms_dev_admin"
@@ -26,12 +28,20 @@ class SetupError(Exception):
 
 def find_bin():
     candidates = [Path(os.environ["PG_BIN"])] if os.environ.get("PG_BIN") else []
+    candidates.append(CLUSTER / "pgsql" / "bin")
     candidates.append(Path("C:/Program Files/PostgreSQL/18/bin"))
     if executable := shutil.which("initdb"):
         candidates.append(Path(executable).parent)
     suffix = ".exe" if os.name == "nt" else ""
     for candidate in candidates:
         if all((candidate / (name + suffix)).is_file() for name in ("initdb", "pg_ctl")):
+            if candidate.resolve() == (CLUSTER / "pgsql" / "bin").resolve():
+                from scripts.install_postgres_windows import IntegrityError, verify_installed
+
+                try:
+                    return verify_installed()
+                except IntegrityError as error:
+                    raise SetupError(str(error)) from None
             return candidate
     raise SetupError(
         "PostgreSQL binaries not found. Set PG_BIN to the directory containing initdb and pg_ctl."
@@ -190,6 +200,69 @@ def initialize(pg_bin, stored):
         Path(filename).unlink(missing_ok=True)
 
 
+def start_server(pg_bin, stored):
+    log = CLUSTER / "setup.log"
+    offset = log.stat().st_size if log.exists() else 0
+    try:
+        run(
+            pg_bin,
+            "pg_ctl",
+            "start",
+            "-D",
+            DATA,
+            "-l",
+            CLUSTER / "server.log",
+            "-o",
+            f"-h 127.0.0.1 -p {stored['port']}",
+            "-w",
+            "-t",
+            "30",
+        )
+        return
+    except SetupError:
+        with log.open("rb") as output:
+            output.seek(offset)
+            message = output.read().decode("utf-8", errors="replace")
+        if os.name != "nt" or "could not create restricted token" not in message:
+            raise
+    # Some restricted Windows hosts cannot nest pg_ctl's extra token. Start the
+    # verified server with the current permissions; no elevation or service.
+    require_free_port(stored["port"])
+    with (CLUSTER / "server.log").open("a", encoding="utf-8") as output:
+        process = subprocess.Popen(
+            [
+                str(pg_bin / "postgres.exe"),
+                "-D",
+                str(DATA),
+                "-h",
+                "127.0.0.1",
+                "-p",
+                str(stored["port"]),
+            ],
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    deadline = time.monotonic() + 30
+    try:
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise SetupError("The private PostgreSQL server did not start; inspect server.log.")
+            try:
+                with socket.create_connection(("127.0.0.1", stored["port"]), timeout=0.2):
+                    pass
+            except OSError:
+                time.sleep(0.1)
+                continue
+            with connect(stored):
+                return  # Verify authenticated cluster identity before accepting startup.
+        raise SetupError("Private PostgreSQL startup timed out.")
+    except Exception:
+        if process.poll() is None:
+            process.terminate()
+        raise
+
+
 def provision(stored):
     from psycopg import sql
 
@@ -284,20 +357,7 @@ def main(argv=None):
             if not running:
                 require_free_port(stored["port"])
                 initialize(pg_bin, stored)
-                run(
-                    pg_bin,
-                    "pg_ctl",
-                    "start",
-                    "-D",
-                    DATA,
-                    "-l",
-                    CLUSTER / "server.log",
-                    "-o",
-                    f"-h 127.0.0.1 -p {stored['port']}",
-                    "-w",
-                    "-t",
-                    "30",
-                )
+                start_server(pg_bin, stored)
             provision(stored)
             write_env(stored)
             print(f"PMS local PostgreSQL is ready at 127.0.0.1:{stored['port']} / {DATABASE}.")

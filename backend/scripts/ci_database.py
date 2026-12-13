@@ -140,7 +140,7 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (ValueError, psycopg.Error):
+    except ValueError, psycopg.Error:
         raise SystemExit(
             "CI database setup/cleanup failed; check isolated PostgreSQL availability. No existing database was selected."
         ) from None
