@@ -4,9 +4,22 @@ import { useSearchParams } from 'react-router-dom'
 import { usePms } from '../data/usePms'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 import { conversationInput } from './context'
+import {
+  isQuickQuestion,
+  formatSnapshotTime,
+  quickAnswer,
+  quickSuggestions,
+  reportSuggestions,
+  workspaceReady,
+} from './quickAnswers.js'
 import './Chatbot.css'
 
-export function ChatConversation({ request }) {
+export function ChatConversation({
+  request,
+  workspaceContext = null,
+  workspaceScope = null,
+  onRefreshWorkspace,
+}) {
   const { t, locale } = useI18n()
   const [settings, setSettings] = useState(null)
   const [configVersion, setConfigVersion] = useState(0)
@@ -15,6 +28,11 @@ export function ChatConversation({ request }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const composer = useRef(null)
+  const suggestions = quickSuggestions(workspaceContext, workspaceScope, t)
+  const localReady = workspaceReady(workspaceContext, workspaceScope) && suggestions.length > 0
+  const reportPrompts = reportSuggestions(workspaceContext, workspaceScope, t)
   const mounted = useRef(true),
     inFlight = useRef(false),
     bottom = useRef(null)
@@ -34,16 +52,19 @@ export function ChatConversation({ request }) {
     }
   }, [request, configVersion])
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'nearest' })
+    if (messages.length || busy) bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [messages, busy])
   async function deliver(intent) {
     if (inFlight.current) return
     inFlight.current = true
     setBusy(true)
     setError('')
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 30000)
     try {
       const result = await request('/chatbot/messages', {
         method: 'POST',
+        signal: controller.signal,
         body: intent.payload,
         intent: intent.key,
         quiet: true,
@@ -53,20 +74,57 @@ export function ChatConversation({ request }) {
         setPending(null)
       }
     } catch (e) {
-      if (mounted.current) setError(e.message)
+      if (mounted.current) setError(controller.signal.aborted ? t('chatbot.timeout') : e.message)
     } finally {
+      clearTimeout(timer)
       inFlight.current = false
       if (mounted.current) setBusy(false)
     }
   }
   function send(event) {
     event.preventDefault()
-    if (inFlight.current || pending || !text.trim() || !settings?.available) return
+    if (inFlight.current || refreshing || pending || !text.trim()) return
+    const answer = quickAnswer(text, workspaceContext, workspaceScope, t)
+    if (answer) {
+      setMessages((previous) => [
+        ...previous,
+        { role: 'user', content: text.trim(), origin: 'workspace' },
+        answer,
+      ])
+      setText('')
+      setError('')
+      return
+    }
+    if (isQuickQuestion(text, t)) {
+      setError(t('chatbot.workspaceStale'))
+      return
+    }
+    if (!settings?.available) {
+      setError(t('chatbot.quickUnavailable'))
+      return
+    }
     const intent = { key: crypto.randomUUID(), payload: conversationInput(messages, text, locale) }
     setMessages((previous) => [...previous, { role: 'user', content: text.trim() }])
     setText('')
     setPending(intent)
     deliver(intent)
+  }
+  function choose(prompt) {
+    setText(prompt)
+    setError('')
+    composer.current?.focus()
+  }
+  async function refreshData() {
+    if (inFlight.current || refreshing || !onRefreshWorkspace) return
+    setRefreshing(true)
+    setError('')
+    try {
+      if ((await onRefreshWorkspace()) === false) setError(t('chatbot.refreshFailed'))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setRefreshing(false)
+    }
   }
   function reset() {
     if (inFlight.current) return
@@ -99,10 +157,68 @@ export function ChatConversation({ request }) {
         aria-label={t('chatbot.messages')}
       >
         {!messages.length && <p className="pms-chat-welcome">{t('chatbot.welcome')}</p>}
+        {(suggestions.length > 0 || reportPrompts.length > 0) && (
+          <details className="pms-chat-suggestions" open={!messages.length}>
+            <summary>{t('chatbot.suggestions')}</summary>
+            {suggestions.length > 0 && (
+              <div role="group" aria-label={t('chatbot.quickGroup')}>
+                <h3>{t('chatbot.quickGroup')}</h3>
+                {suggestions.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={busy || refreshing || Boolean(pending)}
+                    onClick={() => choose(item.text)}
+                  >
+                    {item.text}
+                  </button>
+                ))}
+              </div>
+            )}
+            {reportPrompts.length > 0 && (
+              <div role="group" aria-label={t('chatbot.reportGroup')}>
+                <h3>{t('chatbot.reportGroup')}</h3>
+                {reportPrompts.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={busy || refreshing || Boolean(pending) || !settings?.available}
+                    onClick={() => choose(item.text)}
+                  >
+                    {item.text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </details>
+        )}
+        {workspaceContext && (
+          <div className="pms-chat-snapshot">
+            <p>{t(localReady ? 'chatbot.workspaceReady' : 'chatbot.workspaceStale')}</p>
+            {onRefreshWorkspace && (
+              <button
+                type="button"
+                disabled={busy || refreshing || Boolean(pending)}
+                onClick={refreshData}
+              >
+                {t('chatbot.refreshWorkspace')}
+              </button>
+            )}
+          </div>
+        )}
         {messages.map((message, index) => (
           <article className={`pms-chat-message is-${message.role}`} key={index}>
             <span>{message.role === 'user' ? t('chatbot.you') : t('chatbot.title')}</span>
             <pre>{message.content}</pre>
+            {message.origin === 'workspace' && message.role === 'assistant' && (
+              <p className="pms-chat-source">
+                {t('chatbot.workspaceSource', {
+                  asOf: formatSnapshotTime(message.sources[0], locale),
+                  day: message.sources[0].businessDate,
+                  timezone: message.sources[0].timezone,
+                })}
+              </p>
+            )}
           </article>
         ))}
         {busy && (
@@ -115,6 +231,9 @@ export function ChatConversation({ request }) {
       {error && (
         <div className="pms-chat-error" role="alert">
           <p>{error}</p>
+          <a href="/id/reports" target="_top">
+            {t('chatbot.openReports')}
+          </a>
           {pending ? (
             <button type="button" disabled={busy} onClick={() => deliver(pending)}>
               {t('chatbot.checkAgain')}
@@ -136,22 +255,35 @@ export function ChatConversation({ request }) {
       )}
       {settings && !settings.available && (
         <p className="pms-chat-status" role="status">
-          {t('chatbot.unavailable')}
+          {t(
+            localReady
+              ? 'chatbot.localOnly'
+              : settings.state
+                ? `chatbot.state.${settings.state}`
+                : 'chatbot.unavailable',
+          )}
         </p>
       )}
       <form className="pms-chat-composer" onSubmit={send}>
         <label htmlFor="chatbot-message">{t('chatbot.input')}</label>
         <textarea
           id="chatbot-message"
+          ref={composer}
           value={text}
           onChange={(event) => setText(event.target.value)}
           maxLength={4000}
-          disabled={busy || Boolean(pending) || !settings?.available}
+          disabled={busy || refreshing || Boolean(pending) || (!settings?.available && !localReady)}
           placeholder={t('chatbot.placeholder')}
         />
         <button
           type="submit"
-          disabled={busy || Boolean(pending) || !settings?.available || !text.trim()}
+          disabled={
+            busy ||
+            refreshing ||
+            Boolean(pending) ||
+            !text.trim() ||
+            (!settings?.available && !quickAnswer(text, workspaceContext, workspaceScope, t))
+          }
         >
           <Send size={16} aria-hidden="true" />
           {t('chatbot.send')}
@@ -165,7 +297,20 @@ export default function ChatbotEmbed() {
   const { t } = useI18n()
   const [params] = useSearchParams()
   const target = params.get('tenant')
-  const { user, tenantId, selectTenant, requestTenant, authGeneration } = usePms()
+  const {
+    user,
+    tenantId,
+    selectTenant,
+    requestTenant,
+    authGeneration,
+    role,
+    chatbotWorkspace,
+    workspaceLoading,
+    workspaceSyncError,
+    writeReceipt,
+    pendingRequests,
+    refreshWorkspace,
+  } = usePms()
   const allowed = user?.memberships?.some((m) => m.tenantId === target && m.active !== false)
   const [selectionError, setSelectionError] = useState('')
   useEffect(() => {
@@ -197,6 +342,22 @@ export default function ChatbotEmbed() {
       </p>
     )
   return (
-    <ChatConversation key={`${target}:${user?.id}:${authGeneration}`} request={requestTenant} />
+    <ChatConversation
+      key={`${target}:${user?.id}:${role}:${authGeneration}`}
+      request={requestTenant}
+      workspaceContext={chatbotWorkspace}
+      workspaceScope={{
+        tenantId: target,
+        actorId: user?.id,
+        role,
+        blocked: Boolean(
+          workspaceLoading ||
+          workspaceSyncError ||
+          pendingRequests?.writes ||
+          (writeReceipt && !writeReceipt.synchronized),
+        ),
+      }}
+      onRefreshWorkspace={refreshWorkspace}
+    />
   )
 }

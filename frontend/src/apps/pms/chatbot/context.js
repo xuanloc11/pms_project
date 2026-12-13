@@ -1,5 +1,6 @@
 export function conversationInput(messages, text, locale = 'vi') {
   const context = [...messages, { role: 'user', content: text.trim() }]
+    .filter((message) => message.origin !== 'workspace')
     .map(({ role, content }) => ({ role, content: content.slice(0, 4000) }))
     .slice(-11)
   if (context[0]?.role === 'assistant') context.shift()

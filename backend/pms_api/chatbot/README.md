@@ -1,46 +1,42 @@
-# Codex / OpenAI sidebar chat
+# Trợ lý AI nội bộ PMS
 
-The PMS header has a chat button in the upper-right controls. It opens a 380px
-right sidebar containing the owned `/id/chatbot/embed?tenant=<id>` iframe. At
-1100px and below, the panel uses the workspace content area; closing restores the
-existing page and its unsaved state. The iframe is created on first open and is
-preserved while closed or navigating PMS pages. Tenant, actor or authentication
-changes remount the workspace and clear the iframe conversation.
+Chatbot dùng OpenAI Responses API để nhận diện ý định và trích tham số bằng JSON
+Structured Outputs. Flask chọn công cụ chỉ đọc, kiểm tra quyền rồi dựng câu trả lời
+có nguồn. Số liệu báo cáo không được gửi cho LLM và không do LLM tự viết lại.
 
-The iframe route is outside `PmsLayout` to avoid recursively mounting the shell.
-It authenticates through the same PMS session and selects only an authorized
-tenant. There are no external iframe URLs or credentials passed by query string.
-The frontend server must allow same-origin framing of this owned page
-(`frame-ancestors 'self'` / `X-Frame-Options: SAMEORIGIN` if those headers are set).
-An iframe sandbox is intentionally not used for this trusted same-origin app:
-it requires the app's scripts, session and storage; combining same-origin and
-script exemptions would not create a useful isolation boundary.
+## Luồng và kiến trúc
 
-## Verified boundaries and increment plan
+- `routes.py`: session, CSRF, membership/quota/idempotency; commit reservation trước
+  transport và kiểm tra lại quyền trước khi trả lời.
+- `service.py`: kiểm tra hội thoại, quota UTC 24 giờ và adapter nhận diện ý định.
+- `domain.py`: schema đóng, kiểm tra ngày/tiền tệ, phép chiếu bảo vệ dữ liệu cá nhân.
+- `tools.py`: gọi application service của API báo cáo với tenant do server xác định,
+  giữ cùng quyền `reports.view`; chỉ lấy trường tổng hợp trong allowlist.
+- `application.py`: ghép số liệu chính xác, đơn vị/kỳ, nguồn; mô tả xu hướng bằng
+  Decimal khi có chuỗi ngày, không suy diễn nguyên nhân.
+- `knowledge.py`: 10 chủ đề hướng dẫn có mã đoạn và phiên bản
+  `pms-guide-2026-12-12-v1`; tra cứu theo chủ đề, chưa dùng embedding/RAG.
+- `../ai/responses.py`: endpoint HTTPS cố định, strict JSON, `store:false`, không
+  redirect, không tools, không tự retry và hard deadline 25 giây.
 
-1. Frontend: `Header.jsx`, `PmsLayout.jsx`, `App.jsx`, the new
-   `frontend/src/apps/pms/chatbot/` components and existing locale dictionaries.
-   Verify lazy iframe creation, focus return, reopen persistence, mobile layout
-   and identity changes. Revert the header/layout integration to remove the tool.
-2. Backend: new `pms_api/chatbot/`, app factory/model/CLI registration, server
-   configuration and `chatbot.view`/`chatbot.send` permissions for hotel members.
-   Verify session, CSRF, tenant boundaries, quotas and idempotency. Clear the model
-   setting to stop new provider calls while keeping the rest of PMS available.
-3. DB: additive `chatbot_requests` table for private actor-scoped request/answer
-   reservations, FORCE RLS and a unique tenant/user/intent constraint. No existing
-   booking, rate, inventory, guest or Channex schema changes. Keep this table if
-   rolling back application code, so paid request reservations are not lost.
+Trước provider chỉ gửi từ khóa trong từ điển cố định, tối đa ba ngày ISO hợp lệ
+(ba ngày làm câu hỏi bị coi là mơ hồ) và mã tiền tệ. Tên, email, số điện thoại,
+giấy tờ, raw prompt, lịch sử assistant và dữ liệu báo cáo không đi vào payload này.
+Đây là trade-off có chủ đích: câu phức tạp không giữ được ý nghĩa phải hỏi lại.
+Hội thoại chỉ xét câu hỏi cuối, không suy kỳ báo cáo từ câu trả lời cũ.
 
-All conversation input is user-provided. The backend never reads hotel records,
-repository files or secrets into the model context, and supplies no tool calls.
-The model can explain or propose code; it cannot change PMS operations. No
-reservation, inventory, rate/ARI or Channex workflow is invoked by the chatbot.
-Request timestamps are UTC. Failed and uncertain attempts count toward the rolling
-24-hour quota; timezone changes cannot reset it.
+Ví dụ: `Doanh thu 2026-11-01 2026-12-01 VND`. Ngày cuối không bao gồm; kỳ tối đa
+31 ngày; chỉ một đồng tiền. Không cộng nhiều tiền tệ. Công suất ở nguồn operations
+là công suất **đã đặt**, với mẫu số khả năng phục vụ; không gọi đó là công suất
+đã lưu trú. Thiếu dữ liệu/mẫu số thì thông báo chưa đủ căn cứ.
 
-## Setup
+Chatbot không tạo/hủy booking, thu/hoàn tiền, sửa giá, chạy SQL hay xuất bản trang.
+Chủ khách sạn/kế toán có quyền báo cáo mới xem được số liệu. Người chỉ có quyền
+chat vẫn hỏi tài liệu nhưng không được cấp quyền báo cáo qua chatbot. Replay câu
+trả lời cũng kiểm tra lại quyền nguồn sau khi đổi vai trò; tenant/actor/session
+thay đổi làm UI xóa ngữ cảnh. Nội dung trả lời được render thành văn bản inert.
 
-Backend runtime configuration (never use `VITE_` for these credentials):
+## Cấu hình
 
 ```dotenv
 OPENAI_API_KEY=
@@ -48,81 +44,24 @@ OPENAI_CHAT_MODEL=
 OPENAI_CHAT_DAILY_LIMIT=30
 ```
 
-Set the model to a Codex / Responses-compatible model available to the API project.
-The model is intentionally configurable rather than pinned to an API model that
-may later retire. `OPENAI_API_KEY` falls back to the existing server-side
-`MARKETING_AI_API_KEY` when omitted. A missing key or model returns an unavailable
-state and never fabricates a chatbot reply. The API key is never returned to the
-browser. API usage is separate from a ChatGPT UI session.
+Chọn model mà project OpenAI của bạn được phép dùng và hỗ trợ strict Structured
+Outputs. Không đặt API key trong biến `VITE_`. `OPENAI_API_KEY` và
+`MARKETING_AI_API_KEY` có thể dùng làm fallback cho nhau; model của hai module
+được cấu hình riêng. Thiếu key/model trả unavailable/503, không có câu trả lời AI giả.
 
-The adapter uses the official [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
-with `store: false`, a 4096 output-token cap, no tools and a fixed HTTPS endpoint.
-See the [Codex prompting guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide)
-for Codex API model usage. No direct ChatGPT/Codex app is embedded.
+Sau core migration: `python manage.py install-chatbot-schema`. Bảng request có
+FORCE RLS theo tenant + actor. Raw prompt không được lưu; hash và đáp án được lưu
+để chống ghi/gọi trùng. Chính sách lưu/xóa lịch sử cần được người vận hành chốt.
 
-After restoring and migrating the existing core PMS schema, run from `backend/`:
+UI dừng chờ tối đa 30 giây và có liên kết tới báo cáo thông thường khi lỗi. Một
+request đang chạy hoặc chưa rõ kết quả không tự tạo lần gọi provider trả phí mới.
 
-```console
-python manage.py install-chatbot-schema
-```
+## Kiểm chứng
 
-The installer uses `DATABASE_MIGRATION_URL`, requires existing core tenant/user
-tables and grants the configured runtime role access. It does not guess or stamp
-an Alembic revision. The 27/11/2026 source sync restored the core Alembic history;
-run the core upgrade before this separate chatbot installer. The sync did not
-perform live PostgreSQL schema installation or provider calls. See the
-[sync verification report](../../../docs/sync/SOURCE_SYNC_2026-11-27.md).
+Từ backend: `.venv/Scripts/python.exe scripts/run_unit_tests.py`.
+Từ frontend: `npm run test:browser:install`, rồi `npm run test:browser`.
+Xem `testing/README.md` và `testing/evaluation/` ở gốc repo. SQLite/mock không xác
+minh PostgreSQL RLS, hiệu năng hoặc độ chính xác của model thật.
 
-## API and usage
-
-- `GET /api/tenants/{tenant}/chatbot/config`: availability and limits only.
-- `POST /api/tenants/{tenant}/chatbot/messages`: session + CSRF + membership and
-  Idempotency-Key required. Only `messages` and `locale` are accepted. System/tool
-  roles and arbitrary metadata are rejected.
-
-The client keeps conversation history in iframe memory and sends a bounded suffix:
-up to 11 messages, 4000 characters per message and 16000 characters total. The API
-accepts at most 12 messages ending in a user question. Assistant output is rendered
-as inert text, never HTML.
-
-Limits are per user and hotel: configured daily attempts, five attempts per minute
-and one running request. A durable reservation is committed before calling OpenAI,
-releasing all tenant locks and the database transaction during transport. The
-server rechecks authentication/membership/entitlements before delivering a reply.
-Completed replies can be replayed with the same intent; a changed payload using
-that intent is rejected. Transport uncertainty is recorded as unknown and is not
-automatically retried. The UI's Check request again uses the same intent.
-
-Raw prompts are not persisted; request hashes and reply text remain in the private
-actor-scoped table for deduplication. Conversation history is not restored after a
-tenant change or a full page reload. Retention/deletion of stored replies should
-follow the deployment's data-retention policy; no cleanup against live data is
-run implicitly.
-
-## Verification
-
-```console
-python -m unittest discover -s backend/pms_api/chatbot/tests -v
-```
-
-From `frontend/`:
-
-```console
-node --test --test-isolation=none src/apps/pms/chatbot/Chatbot.test.js
-npx oxlint src/apps/pms/chatbot
-```
-
-The backend tests reuse explicit isolated host fixtures from the marketing suite,
-exercise real authentication and routes against SQLite and mock the provider.
-They do not validate PostgreSQL RLS, row-lock races, deployment headers or a real
-Codex model. Frontend tests exercise actual header/sidebar controls and chat form
-behavior in JSDOM. Existing incomplete baseline modules still prevent a complete
-PMS startup/build; no placeholders are introduced for those modules.
-
-Verification on 15/11/2026: 12 backend tests and 6 frontend tests passed. Ruff,
-module Oxlint and a production library build covering the chat components and
-PMS layout passed. The broader existing i18n suite still has two failures:
-unequal locale catalogs (140 pre-existing English-only keys) and existing missing
-Pricing keys. Comparing with HEAD confirmed the new 16 chatbot labels introduce
-no additional catalog mismatches. No live API request, database installation or
-browser rendering verification was performed.
+Tài liệu API: https://developers.openai.com/api/reference/resources/responses/methods/create
+và https://developers.openai.com/api/docs/guides/structured-outputs.

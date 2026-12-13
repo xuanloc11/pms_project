@@ -86,7 +86,7 @@ test('header opens a right iframe, close returns focus, reopen preserves it and 
       )
     }
     const mounted = await mount(React.createElement(Harness))
-    const trigger = () => mounted.container.querySelector('[aria-label="Mở trợ lý Codex"]')
+    const trigger = () => mounted.container.querySelector('[aria-label="Mở trợ lý AI PMS"]')
     assert.equal(mounted.container.querySelector('iframe'), null)
     await click(trigger())
     const frame = mounted.container.querySelector('iframe')
@@ -179,5 +179,49 @@ test('an unconfigured assistant disables sending and never fabricates a response
     assert.match(mounted.container.textContent, /Trợ lý chưa được quản trị viên bật/)
     assert.deepEqual(calls, ['/chatbot/config'])
     assert.equal(mounted.container.querySelectorAll('.is-assistant').length, 0)
+  })
+})
+
+test('workspace suggestion renders a sourced answer without a provider request even when AI is unconfigured', async () => {
+  await withChatDom(async ({ React, load, mount, click }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const calls = []
+    const request = async (path) => {
+      calls.push(path)
+      return { available: false }
+    }
+    const now = Date.now()
+    const workspaceContext = {
+      version: 1,
+      tenantId: 'a',
+      actorId: 'owner',
+      role: 'HOTEL_OWNER',
+      asOf: new Date(now).toISOString(),
+      expiresAt: new Date(now + 300000).toISOString(),
+      businessDate: '2026-12-13',
+      timezone: 'Asia/Ho_Chi_Minh',
+      source: '/api/tenants/a/workspace',
+      metrics: { roomsTotal: 3 },
+    }
+    const mounted = await mount(
+      React.createElement(ChatConversation, {
+        request,
+        workspaceContext,
+        workspaceScope: { tenantId: 'a', actorId: 'owner', role: 'HOTEL_OWNER' },
+      }),
+    )
+    await click(
+      [...mounted.container.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Có bao nhiêu phòng?',
+      ),
+    )
+    await click(mounted.container.querySelector('button[type="submit"]'))
+    assert.match(
+      mounted.container.querySelector('.is-assistant').textContent,
+      /Có 3 phòng đang hoạt động/,
+    )
+    assert.equal(mounted.container.querySelectorAll('.pms-chat-source').length, 1)
+    assert.equal(mounted.container.querySelectorAll('.is-user').length, 1)
+    assert.deepEqual(calls, ['/chatbot/config'])
   })
 })

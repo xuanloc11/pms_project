@@ -188,6 +188,44 @@
 .pms-chat-error p {
   margin: 0 0 8px;
 }
+.pms-chat-suggestions {
+  margin-bottom: 16px;
+  border: 1px solid #dce5ed;
+  border-radius: 8px;
+  padding: 10px;
+}
+.pms-chat-suggestions summary {
+  cursor: pointer;
+  color: #086ab4;
+  font-weight: 600;
+}
+.pms-chat-suggestions h3 {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: #56677a;
+}
+.pms-chat-suggestions [role='group'] {
+  display: grid;
+  gap: 6px;
+}
+.pms-chat-suggestions button {
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 12px;
+}
+.pms-chat-snapshot {
+  padding: 0 0 12px;
+  font-size: 12px;
+  color: #56677a;
+}
+.pms-chat-snapshot p {
+  margin: 0 0 6px;
+}
+.pms-chat-source {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #56677a;
+}
 @media (max-width: 1100px) {
   .pms-workspace-chatbot-open > .pms-main {
     display: none;
