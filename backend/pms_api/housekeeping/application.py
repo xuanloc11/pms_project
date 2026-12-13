@@ -1,6 +1,8 @@
 """Persisted housekeeping work, assignment and inspection within the request transaction."""
 
-from datetime import datetime
+import re
+from calendar import monthrange
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -15,11 +17,6 @@ from ..core_models import TenantUser, User, uid, utcnow
 from ..extensions import db
 from ..security import ApiError, audit
 from ..validation import phone_value
-from .domain import known_fields as known_fields
-from .domain import plan_day_values as plan_day_values
-from .domain import revision_value as revision_value
-from .domain import shift_creation_dates as shift_creation_dates
-from .domain import shift_times as shift_times
 from .models import HousekeepingLog, HousekeepingShift, HousekeepingStaff, HousekeepingTask
 from .service import OPEN_TASKS, add_task, assign_day_plan, generate_day_plan, work_log
 
@@ -37,6 +34,35 @@ def iso(value):
 def manager_only():
     if runtime().state.role not in {"HOTEL_OWNER", "FRONT_DESK"}:
         raise ApiError(403, "forbidden", "Chỉ quản lý hoặc lễ tân được điều phối buồng phòng.")
+
+
+def known_fields(data, allowed):
+    if set(data) - set(allowed):
+        raise ApiError(422, "invalid_input", "Nội dung chứa trường không được hỗ trợ.")
+
+
+def shift_times(start, end):
+    if any(
+        (
+            not isinstance(v, str) or not re.fullmatch("(?:[01]\\d|2[0-3]):[0-5]\\d", v)
+            for v in (start, end)
+        )
+    ):
+        raise ApiError(422, "invalid_shift", "Giờ ca phải theo HH:MM.")
+    first, last = (time.fromisoformat(start), time.fromisoformat(end))
+    if first >= last:
+        raise ApiError(
+            422, "invalid_shift", "Giờ kết thúc ca phải sau giờ bắt đầu trong cùng ngày."
+        )
+    return (first, last)
+
+
+def revision_value(data, task):
+    revision = data.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
+        raise ApiError(422, "revision_required", "Cần phiên bản công việc hiện tại.")
+    if revision != task.revision:
+        raise ApiError(409, "stale_task", "Công việc đã đổi. Vui lòng tải lại trước khi thao tác.")
 
 
 def staff_json(row):
@@ -155,7 +181,7 @@ def staff_values(tenant_id, data, row=None):
             "staff_busy",
             "Cần chuyển công việc đang mở trước khi ngừng hoặc đổi tài khoản nhân viên.",
         )
-    row.user_id, row.active = user_id, active
+    row.user_id, row.active = (user_id, active)
     db.session.add(row)
     db.session.flush()
     work_log(
@@ -182,42 +208,10 @@ def calendar_range():
         return None
     if "date" in runtime().request.args:
         raise ApiError(422, "invalid_range", "Chỉ chọn ngày hoặc khoảng ngày.")
-    start, end = parse_date(start_value), parse_date(end_value)
+    start, end = (parse_date(start_value), parse_date(end_value))
     if not 1 <= (end - start).days <= 31:
         raise ApiError(422, "invalid_range", "Khoảng lịch phải từ 1 đến 31 ngày.")
-    return start, end
-
-
-def handle_list_staff(tenant_id):
-    statement = select(HousekeepingStaff).where(HousekeepingStaff.tenant_id == tenant_id)
-    if runtime().state.role == "HOUSEKEEPING":
-        statement = statement.where(HousekeepingStaff.id.in_(own_staff_ids(tenant_id)))
-    return {
-        "staff": [
-            staff_json(row)
-            for row in db.session.scalars(statement.order_by(HousekeepingStaff.name))
-        ]
-    }
-
-
-def handle_create_staff(tenant_id):
-    manager_only()
-    return staff_json(staff_values(tenant_id, runtime().payload())), 201
-
-
-def handle_update_staff(tenant_id, staff_id):
-    manager_only()
-    row = db.session.scalar(
-        select(HousekeepingStaff)
-        .where(
-            HousekeepingStaff.tenant_id == tenant_id,
-            HousekeepingStaff.id == staff_id,
-        )
-        .with_for_update()
-    )
-    if not row:
-        raise ApiError(404, "not_found", "Không tìm thấy nhân viên buồng phòng.")
-    return staff_json(staff_values(tenant_id, runtime().payload(), row))
+    return (start, end)
 
 
 def shift_values(tenant_id, data, row=None):
@@ -236,9 +230,9 @@ def shift_values(tenant_id, data, row=None):
         and (
             staff_id != row.staff_id
             or day != row.date
-            or not active
-            or start != row.start_time
-            or end != row.end_time
+            or (not active)
+            or (start != row.start_time)
+            or (end != row.end_time)
         )
         and db.session.scalar(
             select(HousekeepingTask.id)
@@ -284,23 +278,25 @@ def shift_values(tenant_id, data, row=None):
     return row
 
 
-def handle_list_shifts(tenant_id):
-    statement = select(HousekeepingShift).where(HousekeepingShift.tenant_id == tenant_id)
-    window = calendar_range()
-    if window:
-        statement = statement.where(
-            HousekeepingShift.date >= window[0], HousekeepingShift.date < window[1]
+def shift_creation_dates(value, period="day"):
+    if not isinstance(period, str) or period not in {"day", "week", "month"}:
+        raise ApiError(422, "invalid_shift_period", "Chọn tạo ca cho 1 ngày, 7 ngày hoặc 1 tháng.")
+    day = parse_date(value)
+    count = 1 if period == "day" else 7
+    if period == "month":
+        next_month = day.month % 12 + 1
+        next_year = day.year + (day.month == 12)
+        count = (
+            monthrange(day.year, day.month)[1]
+            - day.day
+            + min(day.day, monthrange(next_year, next_month)[1])
         )
-    if "date" in runtime().request.args:
-        statement = statement.where(
-            HousekeepingShift.date == parse_date(runtime().request.args["date"])
-        )
-    if runtime().state.role == "HOUSEKEEPING":
-        statement = statement.where(HousekeepingShift.staff_id.in_(own_staff_ids(tenant_id)))
-    statement = statement.order_by(HousekeepingShift.date.desc(), HousekeepingShift.start_time)
-    if not window:
-        statement = statement.limit(500)
-    return {"shifts": [shift_json(row) for row in db.session.scalars(statement)]}
+    try:
+        return [day + timedelta(days=index) for index in range(count)]
+    except OverflowError:
+        raise ApiError(
+            422, "invalid_shift_period", "Khoảng tạo ca vượt giới hạn ngày hỗ trợ."
+        ) from None
 
 
 def create_shifts(tenant_id, data):
@@ -317,10 +313,7 @@ def create_shifts(tenant_id, data):
                 raise ApiError(
                     409,
                     "shift_overlap",
-                    {
-                        "$i18n": "hk.shiftOverlapDate",
-                        "values": {"date": day.isoformat()},
-                    },
+                    {"$i18n": "hk.shiftOverlapDate", "values": {"date": day.isoformat()}},
                     {"date": day.isoformat()},
                 ) from None
             raise
@@ -332,26 +325,6 @@ def create_shifts(tenant_id, data):
         "created": len(rows),
         "shifts": [shift_json(row) for row in rows],
     }
-
-
-def handle_create_shift(tenant_id):
-    manager_only()
-    return create_shifts(tenant_id, runtime().payload()), 201
-
-
-def handle_update_shift(tenant_id, shift_id):
-    manager_only()
-    row = db.session.scalar(
-        select(HousekeepingShift)
-        .where(
-            HousekeepingShift.tenant_id == tenant_id,
-            HousekeepingShift.id == shift_id,
-        )
-        .with_for_update()
-    )
-    if not row:
-        raise ApiError(404, "not_found", "Không tìm thấy ca làm việc.")
-    return shift_json(shift_values(tenant_id, runtime().payload(), row))
 
 
 def task_rows(tenant_id, day=None, window=None):
@@ -370,34 +343,13 @@ def task_rows(tenant_id, day=None, window=None):
     return list(db.session.scalars(statement))
 
 
-def handle_list_tasks(tenant_id):
-    window = calendar_range()
-    day = (
-        None
-        if window
-        else parse_date(runtime().request.args["date"])
-        if "date" in runtime().request.args
-        else local_date()
-    )
-    rooms = {
-        row.id: row
-        for row in db.session.scalars(
-            select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
-        )
-    }
-    return {
-        "date": iso(day),
-        "tasks": [task_json(row, rooms) for row in task_rows(tenant_id, day, window)],
-    }
-
-
 def plan_generation_values(data):
     known_fields(data, {"date", "dates", "staffIds", "dayPlans"})
     if "dates" in data:
         values = data["dates"]
-        if "date" in data or not isinstance(values, list) or not 1 <= len(values) <= 31:
+        if "date" in data or not isinstance(values, list) or (not 1 <= len(values) <= 31):
             raise ApiError(422, "invalid_plan_dates", "Chọn từ 1 đến 31 ngày trong một lần tạo.")
-        days = sorted(parse_date(value) for value in values)
+        days = sorted((parse_date(value) for value in values))
         if len(set(days)) != len(days) or (days[-1] - days[0]).days >= 31:
             raise ApiError(
                 422, "invalid_plan_dates", "Các ngày phải khác nhau và nằm trong khoảng 31 ngày."
@@ -410,7 +362,51 @@ def plan_generation_values(data):
     staff_ids = [text_value(value, "Mã nhân viên", 40) for value in staff_ids]
     if len(set(staff_ids)) != len(staff_ids):
         raise ApiError(422, "invalid_plan_staff", "Danh sách nhân viên không được trùng lặp.")
-    return days, staff_ids
+    return (days, staff_ids)
+
+
+def plan_day_values(data, days, staff_ids):
+    values = data.get("dayPlans", [])
+    if not isinstance(values, list) or len(values) > len(days):
+        raise ApiError(422, "invalid_day_plan", "Cấu hình theo ngày không hợp lệ.")
+    plans = {}
+    for value in values:
+        if not isinstance(value, dict):
+            raise ApiError(422, "invalid_day_plan", "Cấu hình theo ngày không hợp lệ.")
+        known_fields(value, {"date", "roomIds", "shifts"})
+        day = parse_date(value.get("date"))
+        if day not in days or day in plans:
+            raise ApiError(
+                422, "invalid_day_plan", "Cấu hình phải thuộc ngày đã chọn và không trùng ngày."
+            )
+        room_ids = value.get("roomIds")
+        if room_ids is not None:
+            if not isinstance(room_ids, list) or not 1 <= len(room_ids) <= 500:
+                raise ApiError(422, "invalid_plan_rooms", "Chọn từ 1 đến 500 phòng cho mỗi ngày.")
+            room_ids = [text_value(item, "Mã phòng", 40) for item in room_ids]
+            if len(set(room_ids)) != len(room_ids):
+                raise ApiError(
+                    422, "invalid_plan_rooms", "Danh sách phòng trong ngày không được trùng lặp."
+                )
+        selections = value.get("shifts", [])
+        if not isinstance(selections, list) or len(selections) > len(staff_ids):
+            raise ApiError(422, "invalid_plan_shifts", "Lựa chọn ca làm việc không hợp lệ.")
+        shifts = {}
+        for selection in selections:
+            if not isinstance(selection, dict):
+                raise ApiError(422, "invalid_plan_shifts", "Lựa chọn ca làm việc không hợp lệ.")
+            known_fields(selection, {"staffId", "shiftId"})
+            staff_id = text_value(selection.get("staffId"), "Mã nhân viên", 40)
+            if staff_id not in staff_ids or staff_id in shifts or "shiftId" not in selection:
+                raise ApiError(
+                    422,
+                    "invalid_plan_shifts",
+                    "Ca phải thuộc nhân viên đã chọn và không trùng nhân viên.",
+                )
+            shift_id = selection["shiftId"]
+            shifts[staff_id] = text_value(shift_id, "Mã ca", 40) if shift_id is not None else None
+        plans[day] = {"room_ids": room_ids, "shifts": shifts}
+    return plans
 
 
 def validate_plan_days(tenant_id, plans):
@@ -423,9 +419,9 @@ def validate_plan_days(tenant_id, plans):
                 )
             )
         )
-        if len(rooms) != len(room_ids) or any(not row.active for row in rooms):
+        if len(rooms) != len(room_ids) or any((not row.active for row in rooms)):
             raise ApiError(404, "not_found", "Không tìm thấy phòng đang hoạt động.")
-        if any(row.condition in {"maintenance", "inspection"} for row in rooms):
+        if any((row.condition in {"maintenance", "inspection"} for row in rooms)):
             raise ApiError(
                 409, "room_unavailable", "Không thể tạo việc cho phòng bảo trì hoặc chờ kiểm tra."
             )
@@ -446,50 +442,17 @@ def validate_plan_days(tenant_id, plans):
                 if shift_id is None:
                     continue
                 shift = shifts.get(shift_id)
-                if not shift or not shift.active or shift.date != day or shift.staff_id != staff_id:
+                if (
+                    not shift
+                    or not shift.active
+                    or shift.date != day
+                    or (shift.staff_id != staff_id)
+                ):
                     raise ApiError(
                         422,
                         "invalid_shift",
                         "Ca phải thuộc nhân viên, cùng ngày và đang hoạt động.",
                     )
-
-
-def handle_generate_plan(tenant_id):
-    manager_only()
-    data = runtime().payload()
-    days, staff_ids = plan_generation_values(data)
-    plans = plan_day_values(data, days, staff_ids)
-    # Validate every participant before creating any work in this transaction.
-    for staff_id in sorted(staff_ids):
-        find_staff(tenant_id, staff_id, active=True, locked=True)
-    validate_plan_days(tenant_id, plans)
-    summaries, total_loads = [], dict.fromkeys(staff_ids, 0)
-    for day in days:
-        plan = plans.get(day, {"room_ids": None, "shifts": {}})
-        options = {"room_ids": plan["room_ids"]} if plan["room_ids"] is not None else {}
-        created, room_map = generate_day_plan(tenant_id, day, **options)
-        assigned = assign_day_plan(
-            tenant_id, day, room_map, staff_ids, total_loads, shift_choices=plan["shifts"]
-        )
-        summaries.append({"date": iso(day), "created": created, "assigned": assigned})
-    result = {
-        "date": iso(days[0]),
-        "dates": [iso(day) for day in days],
-        "created": sum(row["created"] for row in summaries),
-        "assigned": sum(row["assigned"] for row in summaries),
-        "days": summaries,
-    }
-    # Batch callers only need counts; retain the legacy single-day task response.
-    if "dates" not in data:
-        if plans.get(days[0], {}).get("room_ids") is not None:
-            room_map = {
-                room.id: room
-                for room in db.session.scalars(
-                    select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
-                )
-            }
-        result["tasks"] = [task_json(row, room_map) for row in task_rows(tenant_id, days[0])]
-    return result, 201
 
 
 def assignment_values(tenant_id, day, staff_id, shift_id):
@@ -515,7 +478,319 @@ def assignment_values(tenant_id, day, staff_id, shift_id):
             raise ApiError(
                 422, "invalid_shift", "Ca phải thuộc nhân viên, cùng ngày và đang hoạt động."
             )
-    return staff_id, shift_id
+    return (staff_id, shift_id)
+
+
+def find_task_locked(tenant_id, task_id):
+    task = db.session.scalar(
+        select(HousekeepingTask).where(
+            HousekeepingTask.tenant_id == tenant_id, HousekeepingTask.id == task_id
+        )
+    )
+    if not task:
+        raise ApiError(404, "not_found", "Không tìm thấy công việc buồng phòng.")
+    room = db.session.scalar(
+        select(PhysicalRoom)
+        .where(PhysicalRoom.tenant_id == tenant_id, PhysicalRoom.id == task.room_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    task = db.session.scalar(
+        select(HousekeepingTask)
+        .where(HousekeepingTask.tenant_id == tenant_id, HousekeepingTask.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return (task, room)
+
+
+def task_current(task, room):
+    if task.room_revision != room.housekeeping_revision or not room.active:
+        raise ApiError(
+            409, "stale_room", "Phòng đã đổi lượt lưu trú hoặc tình trạng; cần dùng công việc mới."
+        )
+
+
+def cancel_reservation_tasks(reservation, rooms, reason):
+    """Caller holds the reservation and room locks; other stays' tasks remain usable."""
+    room_map = {room.id: room for room in rooms}
+    tasks = db.session.scalars(
+        select(HousekeepingTask)
+        .where(
+            HousekeepingTask.tenant_id == reservation.tenant_id,
+            HousekeepingTask.reservation_id == reservation.id,
+            HousekeepingTask.status.in_(OPEN_TASKS),
+        )
+        .order_by(HousekeepingTask.id)
+        .with_for_update()
+    )
+    for task in tasks:
+        task.status = "cancelled"
+        task.revision += 1
+        work_log(
+            "housekeeping.task_superseded",
+            task=task,
+            room=room_map.get(task.room_id),
+            details={"reason": reason},
+        )
+
+
+def invalidate_room_tasks(room, reason):
+    """Caller holds the room lock; a previous occupant's work must never clean a new stay."""
+    room.housekeeping_revision += 1
+    tasks = db.session.scalars(
+        select(HousekeepingTask)
+        .where(
+            HousekeepingTask.tenant_id == room.tenant_id,
+            HousekeepingTask.room_id == room.id,
+            HousekeepingTask.status.in_(OPEN_TASKS),
+        )
+        .order_by(HousekeepingTask.id)
+        .with_for_update()
+    )
+    for task in tasks:
+        task.status = "cancelled"
+        task.revision += 1
+        work_log("housekeeping.task_superseded", task=task, room=room, details={"reason": reason})
+
+
+def guard_room_condition(room, condition):
+    tasks = list(
+        db.session.scalars(
+            select(HousekeepingTask).where(
+                HousekeepingTask.tenant_id == room.tenant_id,
+                HousekeepingTask.room_id == room.id,
+                HousekeepingTask.status.in_(OPEN_TASKS),
+            )
+        )
+    )
+    if (
+        runtime().state.role == "HOUSEKEEPING"
+        or room.condition == "inspection"
+        or any((task.staff_id for task in tasks))
+    ):
+        raise ApiError(
+            409,
+            "task_workflow_required",
+            "Cần cập nhật phòng qua công việc được giao và bước kiểm tra.",
+        )
+    if condition == "inspection":
+        raise ApiError(
+            409,
+            "task_workflow_required",
+            "Trạng thái đang kiểm tra phải được gửi từ công việc dọn phòng.",
+        )
+
+
+def checkout_task(room, reservation):
+    invalidate_room_tasks(room, "checkout")
+    return add_task(
+        room, local_date(), "checkout", f"checkout:{reservation.id}:{room.id}", reservation.id
+    )[0]
+
+
+def housekeeping_snapshot(tenant_id):
+    staff = select(HousekeepingStaff).where(HousekeepingStaff.tenant_id == tenant_id)
+    shifts = select(HousekeepingShift).where(HousekeepingShift.tenant_id == tenant_id)
+    logs = select(HousekeepingLog).where(HousekeepingLog.tenant_id == tenant_id)
+    if getattr(runtime().state, "role", None) == "HOUSEKEEPING":
+        staff = staff.where(HousekeepingStaff.id.in_(own_staff_ids(tenant_id)))
+        shifts = shifts.where(HousekeepingShift.staff_id.in_(own_staff_ids(tenant_id)))
+        logs = logs.where(
+            HousekeepingLog.task_id.in_(
+                select(HousekeepingTask.id).where(
+                    HousekeepingTask.tenant_id == tenant_id,
+                    HousekeepingTask.staff_id.in_(own_staff_ids(tenant_id)),
+                )
+            )
+        )
+    rooms = {
+        row.id: row
+        for row in db.session.scalars(
+            select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
+        )
+    }
+    events = list(db.session.scalars(logs.order_by(HousekeepingLog.created_at.desc()).limit(100)))
+    actors = (
+        {
+            row.id: row.name
+            for row in db.session.scalars(
+                select(User).where(User.id.in_({event.user_id for event in events}))
+            )
+        }
+        if events
+        else {}
+    )
+    return {
+        "housekeepingAccounts": [
+            {"id": user.id, "name": user.name}
+            for user in db.session.scalars(
+                select(User)
+                .join(TenantUser, TenantUser.user_id == User.id)
+                .where(
+                    TenantUser.tenant_id == tenant_id,
+                    TenantUser.role == "HOUSEKEEPING",
+                    TenantUser.active.is_(True),
+                    User.active.is_(True),
+                )
+                .order_by(User.name)
+            )
+        ]
+        if runtime().state.role in {"HOTEL_OWNER", "FRONT_DESK"}
+        else [],
+        "housekeepingStaff": [
+            staff_json(row) for row in db.session.scalars(staff.order_by(HousekeepingStaff.name))
+        ],
+        "housekeepingShifts": [
+            shift_json(row)
+            for row in db.session.scalars(shifts.order_by(HousekeepingShift.date.desc()).limit(500))
+        ],
+        "housekeepingTasks": [task_json(row, rooms) for row in task_rows(tenant_id)],
+        "housekeepingWorkLogs": [
+            {
+                "id": row.id,
+                "taskId": row.task_id,
+                "room": rooms[row.room_id].number if row.room_id in rooms else None,
+                "action": row.event,
+                "details": row.details,
+                "condition": row.details.get("condition"),
+                "createdAt": iso(row.created_at),
+                "actorId": row.user_id,
+                "actor": actors.get(row.user_id, ""),
+            }
+            for row in events
+        ],
+    }
+
+
+def __getattr__(name):
+    if name in {"URL", "housekeeping"}:
+        from importlib import import_module
+
+        return getattr(import_module(".urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def handle_list_staff(tenant_id):
+    statement = select(HousekeepingStaff).where(HousekeepingStaff.tenant_id == tenant_id)
+    if runtime().state.role == "HOUSEKEEPING":
+        statement = statement.where(HousekeepingStaff.id.in_(own_staff_ids(tenant_id)))
+    return {
+        "staff": [
+            staff_json(row)
+            for row in db.session.scalars(statement.order_by(HousekeepingStaff.name))
+        ]
+    }
+
+
+def handle_create_staff(tenant_id):
+    manager_only()
+    return (staff_json(staff_values(tenant_id, runtime().payload())), 201)
+
+
+def handle_update_staff(tenant_id, staff_id):
+    manager_only()
+    row = db.session.scalar(
+        select(HousekeepingStaff)
+        .where(HousekeepingStaff.tenant_id == tenant_id, HousekeepingStaff.id == staff_id)
+        .with_for_update()
+    )
+    if not row:
+        raise ApiError(404, "not_found", "Không tìm thấy nhân viên buồng phòng.")
+    return staff_json(staff_values(tenant_id, runtime().payload(), row))
+
+
+def handle_list_shifts(tenant_id):
+    statement = select(HousekeepingShift).where(HousekeepingShift.tenant_id == tenant_id)
+    window = calendar_range()
+    if window:
+        statement = statement.where(
+            HousekeepingShift.date >= window[0], HousekeepingShift.date < window[1]
+        )
+    if "date" in runtime().request.args:
+        statement = statement.where(
+            HousekeepingShift.date == parse_date(runtime().request.args["date"])
+        )
+    if runtime().state.role == "HOUSEKEEPING":
+        statement = statement.where(HousekeepingShift.staff_id.in_(own_staff_ids(tenant_id)))
+    statement = statement.order_by(HousekeepingShift.date.desc(), HousekeepingShift.start_time)
+    if not window:
+        statement = statement.limit(500)
+    return {"shifts": [shift_json(row) for row in db.session.scalars(statement)]}
+
+
+def handle_create_shift(tenant_id):
+    manager_only()
+    return (create_shifts(tenant_id, runtime().payload()), 201)
+
+
+def handle_update_shift(tenant_id, shift_id):
+    manager_only()
+    row = db.session.scalar(
+        select(HousekeepingShift)
+        .where(HousekeepingShift.tenant_id == tenant_id, HousekeepingShift.id == shift_id)
+        .with_for_update()
+    )
+    if not row:
+        raise ApiError(404, "not_found", "Không tìm thấy ca làm việc.")
+    return shift_json(shift_values(tenant_id, runtime().payload(), row))
+
+
+def handle_list_tasks(tenant_id):
+    window = calendar_range()
+    day = (
+        None
+        if window
+        else parse_date(runtime().request.args["date"])
+        if "date" in runtime().request.args
+        else local_date()
+    )
+    rooms = {
+        row.id: row
+        for row in db.session.scalars(
+            select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
+        )
+    }
+    return {
+        "date": iso(day),
+        "tasks": [task_json(row, rooms) for row in task_rows(tenant_id, day, window)],
+    }
+
+
+def handle_generate_plan(tenant_id):
+    manager_only()
+    data = runtime().payload()
+    days, staff_ids = plan_generation_values(data)
+    plans = plan_day_values(data, days, staff_ids)
+    for staff_id in sorted(staff_ids):
+        find_staff(tenant_id, staff_id, active=True, locked=True)
+    validate_plan_days(tenant_id, plans)
+    summaries, total_loads = ([], dict.fromkeys(staff_ids, 0))
+    for day in days:
+        plan = plans.get(day, {"room_ids": None, "shifts": {}})
+        options = {"room_ids": plan["room_ids"]} if plan["room_ids"] is not None else {}
+        created, room_map = generate_day_plan(tenant_id, day, **options)
+        assigned = assign_day_plan(
+            tenant_id, day, room_map, staff_ids, total_loads, shift_choices=plan["shifts"]
+        )
+        summaries.append({"date": iso(day), "created": created, "assigned": assigned})
+    result = {
+        "date": iso(days[0]),
+        "dates": [iso(day) for day in days],
+        "created": sum((row["created"] for row in summaries)),
+        "assigned": sum((row["assigned"] for row in summaries)),
+        "days": summaries,
+    }
+    if "dates" not in data:
+        if plans.get(days[0], {}).get("room_ids") is not None:
+            room_map = {
+                room.id: room
+                for room in db.session.scalars(
+                    select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
+                )
+            }
+        result["tasks"] = [task_json(row, room_map) for row in task_rows(tenant_id, days[0])]
+    return (result, 201)
 
 
 def handle_create_manual_task(tenant_id):
@@ -548,15 +823,13 @@ def handle_create_manual_task(tenant_id):
         .limit(1)
     ):
         raise ApiError(
-            409,
-            "task_exists",
-            "Phòng đã có công việc đang mở trong ngày; hãy dùng công việc đó.",
+            409, "task_exists", "Phòng đã có công việc đang mở trong ngày; hãy dùng công việc đó."
         )
     note = text_value(data.get("note", ""), "Ghi chú", 1000, empty=True)
     staff_id, shift_id = assignment_values(tenant_id, day, data.get("staffId"), data.get("shiftId"))
     task, _ = add_task(room, day, "dirty", f"manual:{uid()}")
     task.note = note
-    task.staff_id, task.shift_id = staff_id, shift_id
+    task.staff_id, task.shift_id = (staff_id, shift_id)
     if staff_id:
         work_log(
             "housekeeping.task_assigned",
@@ -565,38 +838,7 @@ def handle_create_manual_task(tenant_id):
             details={"fromStaffId": None, "staffId": staff_id, "shiftId": shift_id},
         )
     db.session.flush()
-    return task_json(task), 201
-
-
-def find_task_locked(tenant_id, task_id):
-    task = db.session.scalar(
-        select(HousekeepingTask).where(
-            HousekeepingTask.tenant_id == tenant_id, HousekeepingTask.id == task_id
-        )
-    )
-    if not task:
-        raise ApiError(404, "not_found", "Không tìm thấy công việc buồng phòng.")
-    # Every workflow locks room first, then tasks. Checkout uses the same order.
-    room = db.session.scalar(
-        select(PhysicalRoom)
-        .where(PhysicalRoom.tenant_id == tenant_id, PhysicalRoom.id == task.room_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    task = db.session.scalar(
-        select(HousekeepingTask)
-        .where(HousekeepingTask.tenant_id == tenant_id, HousekeepingTask.id == task_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    return task, room
-
-
-def task_current(task, room):
-    if task.room_revision != room.housekeeping_revision or not room.active:
-        raise ApiError(
-            409, "stale_room", "Phòng đã đổi lượt lưu trú hoặc tình trạng; cần dùng công việc mới."
-        )
+    return (task_json(task), 201)
 
 
 def handle_assign_task(tenant_id, task_id):
@@ -614,7 +856,7 @@ def handle_assign_task(tenant_id, task_id):
         tenant_id, task.date, data.get("staffId"), data.get("shiftId")
     )
     previous = task.staff_id
-    task.staff_id, task.shift_id, task.status = staff_id, shift_id, "pending"
+    task.staff_id, task.shift_id, task.status = (staff_id, shift_id, "pending")
     task.started_at = None
     task.revision += 1
     if room.condition == "inspection":
@@ -716,12 +958,7 @@ def handle_change_task_status(tenant_id, task_id):
         "housekeeping.task_status",
         task=task,
         room=room,
-        details={
-            "from": previous,
-            "to": status,
-            "condition": room.condition,
-            "note": task.note,
-        },
+        details={"from": previous, "to": status, "condition": room.condition, "note": task.note},
     )
     audit(
         f"room.{room.condition}",
@@ -731,155 +968,3 @@ def handle_change_task_status(tenant_id, task_id):
     )
     db.session.flush()
     return task_json(task)
-
-
-def cancel_reservation_tasks(reservation, rooms, reason):
-    """Caller holds the reservation and room locks; other stays' tasks remain usable."""
-    room_map = {room.id: room for room in rooms}
-    tasks = db.session.scalars(
-        select(HousekeepingTask)
-        .where(
-            HousekeepingTask.tenant_id == reservation.tenant_id,
-            HousekeepingTask.reservation_id == reservation.id,
-            HousekeepingTask.status.in_(OPEN_TASKS),
-        )
-        .order_by(HousekeepingTask.id)
-        .with_for_update()
-    )
-    for task in tasks:
-        task.status = "cancelled"
-        task.revision += 1
-        work_log(
-            "housekeeping.task_superseded",
-            task=task,
-            room=room_map.get(task.room_id),
-            details={"reason": reason},
-        )
-
-
-def invalidate_room_tasks(room, reason):
-    """Caller holds the room lock; a previous occupant's work must never clean a new stay."""
-    room.housekeeping_revision += 1
-    tasks = db.session.scalars(
-        select(HousekeepingTask)
-        .where(
-            HousekeepingTask.tenant_id == room.tenant_id,
-            HousekeepingTask.room_id == room.id,
-            HousekeepingTask.status.in_(OPEN_TASKS),
-        )
-        .order_by(HousekeepingTask.id)
-        .with_for_update()
-    )
-    for task in tasks:
-        task.status = "cancelled"
-        task.revision += 1
-        work_log("housekeeping.task_superseded", task=task, room=room, details={"reason": reason})
-
-
-def guard_room_condition(room, condition):
-    tasks = list(
-        db.session.scalars(
-            select(HousekeepingTask).where(
-                HousekeepingTask.tenant_id == room.tenant_id,
-                HousekeepingTask.room_id == room.id,
-                HousekeepingTask.status.in_(OPEN_TASKS),
-            )
-        )
-    )
-    if (
-        runtime().state.role == "HOUSEKEEPING"
-        or room.condition == "inspection"
-        or any(task.staff_id for task in tasks)
-    ):
-        raise ApiError(
-            409,
-            "task_workflow_required",
-            "Cần cập nhật phòng qua công việc được giao và bước kiểm tra.",
-        )
-    if condition == "inspection":
-        raise ApiError(
-            409,
-            "task_workflow_required",
-            "Trạng thái đang kiểm tra phải được gửi từ công việc dọn phòng.",
-        )
-
-
-def checkout_task(room, reservation):
-    invalidate_room_tasks(room, "checkout")
-    return add_task(
-        room, local_date(), "checkout", f"checkout:{reservation.id}:{room.id}", reservation.id
-    )[0]
-
-
-def housekeeping_snapshot(tenant_id):
-    staff = select(HousekeepingStaff).where(HousekeepingStaff.tenant_id == tenant_id)
-    shifts = select(HousekeepingShift).where(HousekeepingShift.tenant_id == tenant_id)
-    logs = select(HousekeepingLog).where(HousekeepingLog.tenant_id == tenant_id)
-    if getattr(runtime().state, "role", None) == "HOUSEKEEPING":
-        staff = staff.where(HousekeepingStaff.id.in_(own_staff_ids(tenant_id)))
-        shifts = shifts.where(HousekeepingShift.staff_id.in_(own_staff_ids(tenant_id)))
-        logs = logs.where(
-            HousekeepingLog.task_id.in_(
-                select(HousekeepingTask.id).where(
-                    HousekeepingTask.tenant_id == tenant_id,
-                    HousekeepingTask.staff_id.in_(own_staff_ids(tenant_id)),
-                )
-            )
-        )
-    rooms = {
-        row.id: row
-        for row in db.session.scalars(
-            select(PhysicalRoom).where(PhysicalRoom.tenant_id == tenant_id)
-        )
-    }
-    events = list(db.session.scalars(logs.order_by(HousekeepingLog.created_at.desc()).limit(100)))
-    actors = (
-        {
-            row.id: row.name
-            for row in db.session.scalars(
-                select(User).where(User.id.in_({event.user_id for event in events}))
-            )
-        }
-        if events
-        else {}
-    )
-    return {
-        "housekeepingAccounts": [
-            {"id": user.id, "name": user.name}
-            for user in db.session.scalars(
-                select(User)
-                .join(TenantUser, TenantUser.user_id == User.id)
-                .where(
-                    TenantUser.tenant_id == tenant_id,
-                    TenantUser.role == "HOUSEKEEPING",
-                    TenantUser.active.is_(True),
-                    User.active.is_(True),
-                )
-                .order_by(User.name)
-            )
-        ]
-        if runtime().state.role in {"HOTEL_OWNER", "FRONT_DESK"}
-        else [],
-        "housekeepingStaff": [
-            staff_json(row) for row in db.session.scalars(staff.order_by(HousekeepingStaff.name))
-        ],
-        "housekeepingShifts": [
-            shift_json(row)
-            for row in db.session.scalars(shifts.order_by(HousekeepingShift.date.desc()).limit(500))
-        ],
-        "housekeepingTasks": [task_json(row, rooms) for row in task_rows(tenant_id)],
-        "housekeepingWorkLogs": [
-            {
-                "id": row.id,
-                "taskId": row.task_id,
-                "room": rooms[row.room_id].number if row.room_id in rooms else None,
-                "action": row.event,
-                "details": row.details,
-                "condition": row.details.get("condition"),
-                "createdAt": iso(row.created_at),
-                "actorId": row.user_id,
-                "actor": actors.get(row.user_id, ""),
-            }
-            for row in events
-        ],
-    }

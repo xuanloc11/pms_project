@@ -27,7 +27,7 @@ def postgres_url(value, name="DATABASE_URL"):
         if url.port is not None and not 1 <= url.port <= 65535:
             raise ValueError
         return url.set(drivername="postgresql+psycopg")
-    except (ArgumentError, ValueError, TypeError):
+    except ArgumentError, ValueError, TypeError:
         raise ConfigurationError(
             f"{name} must be a valid PostgreSQL URL with username, host and database."
         ) from None
@@ -77,7 +77,7 @@ def webhook_base_url(value):
         ):
             raise ValueError
         return "https://" + parsed.netloc
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ConfigurationError(
             "CHANNEX_WEBHOOK_BASE_URL must be an exact HTTPS origin."
         ) from None
@@ -97,7 +97,7 @@ def trusted_proxy_count(value):
         if str(count) != str(value).strip() or not 0 <= count <= 5:
             raise ValueError
         return count
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ConfigurationError("TRUSTED_PROXY_COUNT must be an integer from 0 to 5.") from None
 
 
@@ -121,7 +121,7 @@ def load_config(environ=None, *, env_file=BACKEND_DIR / ".env"):
         port = int(values.get("PORT", "5000"))
         if not 1 <= port <= 65535:
             raise ValueError
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ConfigurationError("PORT must be between 1 and 65535.") from None
     default_origins = (
         "http://localhost:5173,http://127.0.0.1:5173" if environment != "production" else ""
@@ -149,25 +149,40 @@ def load_config(environ=None, *, env_file=BACKEND_DIR / ".env"):
     marketing_enabled = values.get("MARKETING_ENABLED", "true")
     if marketing_enabled not in ("true", "false"):
         raise ConfigurationError("MARKETING_ENABLED must be true or false.")
+    chatbot_enabled = values.get("CHATBOT_ENABLED", "true")
+    if chatbot_enabled not in ("true", "false"):
+        raise ConfigurationError("CHATBOT_ENABLED must be true or false.")
     try:
         marketing_daily_limit = int(values.get("MARKETING_AI_DAILY_LIMIT", "20"))
         if not 1 <= marketing_daily_limit <= 1000:
             raise ValueError
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ConfigurationError("MARKETING_AI_DAILY_LIMIT must be from 1 to 1000.") from None
     try:
         chatbot_daily_limit = int(values.get("OPENAI_CHAT_DAILY_LIMIT", "30"))
         if not 1 <= chatbot_daily_limit <= 1000:
             raise ValueError
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ConfigurationError("OPENAI_CHAT_DAILY_LIMIT must be from 1 to 1000.") from None
+    try:
+        ari_interval = int(values.get("CHANNEX_ARI_BATCH_INTERVAL_SECONDS", "13"))
+        if not 13 <= ari_interval <= 3600:
+            raise ValueError
+    except ValueError, TypeError:
+        raise ConfigurationError(
+            "CHANNEX_ARI_BATCH_INTERVAL_SECONDS must be between 13 and 3600."
+        ) from None
     return {
+        "CHATBOT_ENABLED": chatbot_enabled == "true",
+        "CHATBOT_APPROVED_GUIDE_SHA256": values.get("CHATBOT_APPROVED_GUIDE_SHA256", ""),
+        "AI_SETTINGS_ENCRYPTION_KEY": values.get("AI_SETTINGS_ENCRYPTION_KEY", ""),
         "OPENAI_API_KEY": values.get("OPENAI_API_KEY") or values.get("MARKETING_AI_API_KEY", ""),
         "OPENAI_CHAT_MODEL": values.get("OPENAI_CHAT_MODEL", ""),
         "OPENAI_CHAT_DAILY_LIMIT": chatbot_daily_limit,
         "MARKETING_ENABLED": marketing_enabled == "true",
         "MARKETING_PUBLIC_ORIGIN": marketing_origin,
-        "MARKETING_AI_API_KEY": values.get("MARKETING_AI_API_KEY", ""),
+        "MARKETING_AI_API_KEY": values.get("MARKETING_AI_API_KEY")
+        or values.get("OPENAI_API_KEY", ""),
         "MARKETING_AI_MODEL": values.get("MARKETING_AI_MODEL", ""),
         "MARKETING_AI_DAILY_LIMIT": marketing_daily_limit,
         "APP_ENV": environment,
@@ -179,6 +194,8 @@ def load_config(environ=None, *, env_file=BACKEND_DIR / ".env"):
         "CHANNEX_MANAGER_API_KEY_STAGING": values.get("CHANNEX_MANAGER_API_KEY_STAGING"),
         "CHANNEX_MANAGER_API_KEY_PRODUCTION": values.get("CHANNEX_MANAGER_API_KEY_PRODUCTION"),
         "CHANNEX_WEBHOOK_BASE_URL": webhook_base_url(values.get("CHANNEX_WEBHOOK_BASE_URL")),
+        "CHANNEX_PRODUCTION_CERTIFIED": values.get("CHANNEX_PRODUCTION_CERTIFIED") == "true",
+        "CHANNEX_ARI_BATCH_INTERVAL_SECONDS": ari_interval,
         "CONTACT_SMTP_HOST": values.get("CONTACT_SMTP_HOST"),
         "CONTACT_SMTP_PORT": values.get("CONTACT_SMTP_PORT"),
         "CONTACT_SMTP_SECURITY": values.get("CONTACT_SMTP_SECURITY", "starttls"),

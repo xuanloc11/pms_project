@@ -63,6 +63,37 @@ admin = Blueprint("admin", __name__, url_prefix="/api")
 
 URL.register(
     admin,
+    "/admin/ai/marketing",
+    "pms_api.admin.ai_settings:MarketingAISettingsView",
+    endpoint="marketing_ai_settings",
+    methods=["GET", "PUT"],
+)
+URL.register(
+    admin,
+    "/admin/metrics",
+    "pms_api.admin.metrics:MetricsView",
+    endpoint="metrics",
+    methods=["GET"],
+)
+
+URL.register(
+    admin,
+    "/admin/metrics",
+    "pms_api.admin.metrics:CreateMetricMeasurementView",
+    endpoint="record_metric",
+    methods=["POST"],
+)
+
+URL.register(
+    admin,
+    "/admin/ai/chatbot",
+    "pms_api.admin.ai_settings:AISettingsView",
+    endpoint="ai_settings",
+    methods=["GET", "PUT"],
+)
+
+URL.register(
+    admin,
     URL.SYSTEM_USERS,
     "pms_api.admin.routes:SystemUsersView",
     endpoint="system_users",

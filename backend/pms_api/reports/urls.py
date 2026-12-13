@@ -45,3 +45,11 @@ URL.register(
     endpoint="business_report",
     methods=["GET"],
 )
+
+URL.register(
+    reports,
+    "/operations",
+    "pms_api.reports.routes:OperatingReportView",
+    endpoint="operating_report",
+    methods=["GET"],
+)

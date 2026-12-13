@@ -2,7 +2,8 @@ import re
 
 from sqlalchemy import func, select
 
-from ..auth.routes import validate_email
+from pms_api.auth.application import validate_email
+
 from ..core_models import Tenant, TenantUser, User
 from ..currencies import normalize_hotel_currency
 from ..extensions import db

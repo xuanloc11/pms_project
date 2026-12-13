@@ -1,9 +1,9 @@
 """Commercial plans, tenant entitlements and transaction-scoped quota checks."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
-from flask import g, request
+from flask import g, has_request_context, request
 from sqlalchemy import func, select
 
 from common import RequestData
@@ -16,6 +16,17 @@ from .plan_pricing import default_pricing_rules
 from .security import ApiError
 
 ACTION_FEATURES = {
+    **dict.fromkeys(
+        (
+            "marketing.view",
+            "marketing.write",
+            "marketing.review",
+            "marketing.publish",
+            "marketing.unpublish",
+            "marketing.generate",
+        ),
+        "AI_MARKETING_PAGES",
+    ),
     "channels.view": "OTA_SYNC",
     "channels.write": "OTA_SYNC",
     "dashboard.view": "DASHBOARD",
@@ -58,6 +69,7 @@ ADVANCED_FEATURES = {
     # "MULTI_CURRENCY",
     # "VOUCHER_PROMO",
     "API_EXTERNAL",
+    "AI_MARKETING_PAGES",
 }
 
 
@@ -78,7 +90,7 @@ def timestamp(value, label):
         if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError
         return parsed
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ApiError(422, "invalid_dates", f"{label} phải là thời điểm ISO có múi giờ.") from None
 
 
@@ -90,9 +102,12 @@ def integer_limit(value, label):
     return value
 
 
+LEGACY_FEATURES = {"MULTI_CURRENCY", "VOUCHER_PROMO"}
+
+
 def feature_values(value):
     if not isinstance(value, dict) or any(
-        key not in FEATURE_CATALOG or not isinstance(enabled, bool)
+        key not in FEATURE_CATALOG and key not in LEGACY_FEATURES or not isinstance(enabled, bool)
         for key, enabled in value.items()
     ):
         raise ApiError(422, "invalid_features", "Tính năng phải là object mã tính năng và boolean.")
@@ -100,7 +115,28 @@ def feature_values(value):
 
 
 def default_features(code):
-    return {**dict.fromkeys(CORE_FEATURES, True), **dict.fromkeys(ADVANCED_FEATURES, code == "PRO")}
+    return {
+        **dict.fromkeys(CORE_FEATURES, True),
+        **dict.fromkeys(ADVANCED_FEATURES | LEGACY_FEATURES, code == "PRO"),
+    }
+
+
+def plan_feature_values(plan):
+    """Legacy core flags keep their defaults; AI requires PRO or an explicit grant."""
+    values = (
+        {
+            key: (plan.features or {}).get(key, True)
+            for key in (*FEATURE_CATALOG, *sorted(LEGACY_FEATURES))
+        }
+        if plan
+        else dict.fromkeys((*FEATURE_CATALOG, *sorted(LEGACY_FEATURES)), True)
+    )
+    values["AI_MARKETING_PAGES"] = (
+        (plan.features or {}).get("AI_MARKETING_PAGES", plan_code(plan) == "PRO") is True
+        if plan
+        else False
+    )
+    return values
 
 
 def plan_json(plan):
@@ -126,7 +162,7 @@ def plan_json(plan):
         if code == "FREE"
         else None,
         "maxUsers": plan.max_users if plan.max_users is not None else 5 if code == "FREE" else None,
-        "features": {key: (plan.features or {}).get(key, True) for key in FEATURE_CATALOG},
+        "features": plan_feature_values(plan),
         "active": plan.active,
         "deleted": bool(plan.deleted),
     }
@@ -158,7 +194,7 @@ def entitlement(tenant_id=None):
         .join(Plan, Plan.id == Subscription.plan_id)
         .where(Subscription.tenant_id == tenant_id)
     )
-    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+    if has_request_context() and request.method not in {"GET", "HEAD", "OPTIONS"}:
         statement = statement.with_for_update(read=True, of=(Subscription, Plan))
     row = db.session.execute(statement).one_or_none()
     reason = None
@@ -192,10 +228,7 @@ def effective_features(tenant_id=None, *, for_write=False):
             else db.session.get(Tenant, tenant_id)
         )
         blocked = value["blockedReason"] or (tenant and tenant.status != "active")
-        resolved = {
-            code: (plan.features or {}).get(code, True) is not False if plan else True
-            for code in FEATURE_CATALOG
-        }
+        resolved = plan_feature_values(plan)
         if not blocked or blocked == "expired" and operational_access(tenant_id):
             now = utcnow()
             for row in db.session.scalars(
@@ -252,9 +285,9 @@ def operational_access(tenant_id, *, include_inactive=False):
         return None
     return {
         "id": access.id,
-        "until": access.until.isoformat() if access.until else None,
+        "until": utc_text(access.until) if access.until else None,
         "reason": access.reason,
-        "createdAt": access.created_at.isoformat(),
+        "createdAt": utc_text(access.created_at),
         "active": active,
     }
 
@@ -375,6 +408,16 @@ def ensure_quota(tenant_id, resource, delta=1, *, require_registration=False):
         )
 
 
+def utc_text(value):
+    if value is None:
+        return None
+    return (
+        value.replace(tzinfo=UTC).isoformat()
+        if value.tzinfo is None
+        else value.astimezone(UTC).isoformat()
+    )
+
+
 def subscription_json(sub, plan):
     if sub is None:
         return None
@@ -397,8 +440,8 @@ def subscription_json(sub, plan):
         "planCode": plan_code(plan),
         "roomCount": sub.room_count,
         "status": sub.status,
-        "startDate": sub.start_date.isoformat(),
-        "endDate": sub.end_date.isoformat() if sub.end_date else None,
+        "startDate": utc_text(sub.start_date),
+        "endDate": utc_text(sub.end_date) if sub.end_date else None,
         "effectiveActive": reason is None,
         "blockedReason": reason,
         "planFeatures": dict(plan.features or {}),
@@ -420,9 +463,9 @@ def subscription_history_json(row, plan, *, actor_name=None, include_actor=False
         "cycle": row.cycle,
         "status": row.status,
         "roomCount": row.room_count,
-        "effectiveDate": row.effective_date.isoformat(),
-        "endDate": row.end_date.isoformat() if row.end_date else None,
-        "createdAt": row.created_at.isoformat(),
+        "effectiveDate": utc_text(row.effective_date),
+        "endDate": utc_text(row.end_date) if row.end_date else None,
+        "createdAt": utc_text(row.created_at),
     }
     if include_actor:
         value.update(actorId=row.user_id, actorName=actor_name)

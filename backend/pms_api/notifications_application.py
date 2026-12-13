@@ -60,12 +60,10 @@ def emit_audit(entry):
     title_key = f"i18n:notifications.events.{code}"
     setting = db.session.scalar(
         select(NotificationSetting).where(
-            NotificationSetting.tenant_id == entry.tenant_id,
-            NotificationSetting.event_code == code,
+            NotificationSetting.tenant_id == entry.tenant_id, NotificationSetting.event_code == code
         )
     )
     roles = setting.roles if setting else defaults
-    # Recipient SELECT policies also apply to ON CONFLICT: plain INSERT keeps inboxes private.
     recipients = db.session.scalars(
         select(TenantUser.user_id)
         .join(User, User.id == TenantUser.user_id)
@@ -128,15 +126,46 @@ def own_inbox(tenant_id):
     )
 
 
+def preferences_json(tenant_id):
+    configured = {
+        row.event_code: row.roles
+        for row in db.session.scalars(
+            select(NotificationSetting).where(NotificationSetting.tenant_id == tenant_id)
+        )
+    }
+    return {
+        "availableRoles": sorted(ROLES),
+        "events": [
+            {
+                "code": code,
+                "name": f"i18n:notifications.events.{code}",
+                "priority": priority,
+                "roles": configured.get(code, roles),
+                "inApp": True,
+                "channels": ["in_app"],
+            }
+            for code, (priority, roles) in EVENTS.items()
+        ],
+    }
+
+
+def __getattr__(name):
+    if name in {"URL", "notifications"}:
+        from importlib import import_module
+
+        return getattr(import_module(".notifications_urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def handle_inbox(tenant_id):
     limit = runtime().request.args.get("limit", "50")
     unread = runtime().request.args.get("unread", "false")
     if (
         len(limit) > 3
         or not limit.isascii()
-        or not limit.isdigit()
-        or not 1 <= int(limit) <= 100
-        or unread not in {"true", "false"}
+        or (not limit.isdigit())
+        or (not 1 <= int(limit) <= 100)
+        or (unread not in {"true", "false"})
     ):
         raise ApiError(422, "invalid_query", "Bộ lọc thông báo không hợp lệ.")
     statement = select(Notification).where(*own_inbox(tenant_id))
@@ -199,29 +228,6 @@ def handle_read_all(tenant_id):
     return {"updated": result.rowcount}
 
 
-def preferences_json(tenant_id):
-    configured = {
-        row.event_code: row.roles
-        for row in db.session.scalars(
-            select(NotificationSetting).where(NotificationSetting.tenant_id == tenant_id)
-        )
-    }
-    return {
-        "availableRoles": sorted(ROLES),
-        "events": [
-            {
-                "code": code,
-                "name": f"i18n:notifications.events.{code}",
-                "priority": priority,
-                "roles": configured.get(code, roles),
-                "inApp": True,
-                "channels": ["in_app"],
-            }
-            for code, (priority, roles) in EVENTS.items()
-        ],
-    }
-
-
 def handle_get_preferences(tenant_id):
     return preferences_json(tenant_id)
 
@@ -232,22 +238,22 @@ def handle_set_preferences(tenant_id):
     if (
         set(data) != {"events"}
         or not isinstance(events, list)
-        or not 1 <= len(events) <= len(EVENTS)
+        or (not 1 <= len(events) <= len(EVENTS))
     ):
         raise ApiError(422, "invalid_preferences", "Cấu hình cần danh sách sự kiện thông báo.")
     seen = set()
     for event in events:
         if not isinstance(event, dict) or set(event) != {"code", "roles"}:
             raise ApiError(422, "invalid_preferences", "Cấu hình sự kiện không hợp lệ.")
-        code, roles = event["code"], event["roles"]
+        code, roles = (event["code"], event["roles"])
         if (
             not isinstance(code, str)
             or code not in EVENTS
             or code in seen
-            or not isinstance(roles, list)
-            or len(roles) > len(ROLES)
-            or any(not isinstance(role, str) or role not in ROLES for role in roles)
-            or len(set(roles)) != len(roles)
+            or (not isinstance(roles, list))
+            or (len(roles) > len(ROLES))
+            or any((not isinstance(role, str) or role not in ROLES for role in roles))
+            or (len(set(roles)) != len(roles))
         ):
             raise ApiError(
                 422, "invalid_preferences", "Sự kiện hoặc vai trò nhận thông báo không hợp lệ."

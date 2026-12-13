@@ -29,7 +29,7 @@ def text(value, maximum=160):
 def integer(value, low=0, high=3660, nullable=False):
     if nullable and value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+    if isinstance(value, bool) or not isinstance(value, int) or (not low <= value <= high):
         invalid()
     return value
 
@@ -41,7 +41,7 @@ def decimal(value, low=Decimal(0), high=Decimal("999999999999999.9999"), places=
             not number.is_finite()
             or number < low
             or number > high
-            or number != number.quantize(Decimal(10) ** -places)
+            or (number != number.quantize(Decimal(10) ** (-places)))
         ):
             invalid()
         return str(number)
@@ -61,8 +61,8 @@ def optional_date(value):
 
 
 def window(data, first, last):
-    start, end = optional_date(data.get(first)), optional_date(data.get(last))
-    if start and end and start >= end:
+    start, end = (optional_date(data.get(first)), optional_date(data.get(last)))
+    if start and end and (start >= end):
         invalid("Ngày kết thúc phải sau ngày bắt đầu.")
     return {first: start, last: end}
 
@@ -113,14 +113,10 @@ def pricing_snapshot(tenant_id):
         )
     ]
     if not feature_enabled("VOUCHER_PROMO"):
-        result["vouchers"], result["promotions"] = [], []
+        result["vouchers"], result["promotions"] = ([], [])
     if not feature_enabled("MULTI_CURRENCY"):
         result["exchangeRates"] = []
     return result
-
-
-def handle_snapshot(tenant_id):
-    return pricing_snapshot(tenant_id)
 
 
 def tenant_lock(tenant_id):
@@ -237,7 +233,7 @@ def save(tenant_id, model, name, updating):
         values = dict(kind=kind)
     else:
         code = text(data.get("code"), 40).upper()
-        if not re.fullmatch(r"[A-Z0-9_-]+", code):
+        if not re.fullmatch("[A-Z0-9_-]+", code):
             invalid("Mã voucher chỉ gồm chữ, số, dấu gạch ngang hoặc gạch dưới.")
         discount_type = data.get("discountType", "percent")
         if discount_type not in ("percent", "fixed"):
@@ -249,7 +245,7 @@ def save(tenant_id, model, name, updating):
         config.update(window(data, "validFrom", "validTo"))
         config["minTotal"] = decimal(data.get("minTotal", "0"))
         limit = integer(data.get("usageLimit"), 1, 2147483647, nullable=True)
-        if row and limit is not None and limit < row.used_count:
+        if row and limit is not None and (limit < row.used_count):
             invalid("Giới hạn không được thấp hơn số lượt đã sử dụng.")
         if db.session.scalar(
             select(Voucher.id).where(
@@ -265,12 +261,24 @@ def save(tenant_id, model, name, updating):
     if row is None:
         row = model(id=uid(), tenant_id=tenant_id)
         db.session.add(row)
-    row.name, row.active, row.config = name_value, active, config
+    row.name, row.active, row.config = (name_value, active, config)
     for key, value in values.items():
         setattr(row, key, value)
     db.session.flush()
-    audit(f"pricing.{name}.{'updated' if updating else 'created'}", "pricing", row.id)
-    return row_json(row), 200 if updating else 201
+    audit(f"pricing.{name}.{('updated' if updating else 'created')}", "pricing", row.id)
+    return (row_json(row), 200 if updating else 201)
+
+
+def __getattr__(name):
+    if name in {"URL", "pricing"}:
+        from importlib import import_module
+
+        return getattr(import_module(".urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def handle_snapshot(tenant_id):
+    return pricing_snapshot(tenant_id)
 
 
 def handle_create_rule(tenant_id):
@@ -323,7 +331,7 @@ def handle_save_exchange_rate(tenant_id):
     if row is None:
         row = ExchangeRate(tenant_id=tenant_id, currency=currency)
         db.session.add(row)
-    row.base_currency, row.rate, row.updated_at = base, rate, utcnow()
+    row.base_currency, row.rate, row.updated_at = (base, rate, utcnow())
     db.session.flush()
     audit(
         "pricing.exchange_rate.updated",

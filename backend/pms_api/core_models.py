@@ -17,6 +17,50 @@ def utcnow():
     return datetime.now(UTC)
 
 
+class AIProviderSettings(db.Model):
+    __tablename__ = "ai_provider_settings"
+    id = db.Column(db.String(20), primary_key=True)
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    model = db.Column(db.String(120), nullable=False, default="")
+    daily_limit = db.Column(db.Integer, nullable=False, default=30)
+    key_ciphertext = db.Column(db.Text)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    __table_args__ = (
+        db.CheckConstraint("id IN ('chatbot','marketing')", name="singleton"),
+        db.CheckConstraint("daily_limit BETWEEN 1 AND 1000", name="daily_limit"),
+        db.CheckConstraint("version > 0", name="version"),
+    )
+
+
+class MetricMeasurement(db.Model):
+    __tablename__ = "metric_measurements"
+    id = db.Column(db.String(40), primary_key=True, default=uid)
+    run_id = db.Column(db.String(80), nullable=False)
+    metric_code = db.Column(db.String(8), nullable=False)
+    environment = db.Column(db.String(80), nullable=False)
+    status = db.Column(db.String(20), nullable=False)
+    measured_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+    value = db.Column(db.Numeric(19, 6))
+    unit = db.Column(db.String(16), nullable=False)
+    total = db.Column(db.Integer, nullable=False, default=0)
+    passed = db.Column(db.Integer, nullable=False, default=0)
+    failed = db.Column(db.Integer, nullable=False, default=0)
+    skipped = db.Column(db.Integer, nullable=False, default=0)
+    evidence = db.Column(JSONB, nullable=False, default=dict)
+    fingerprint = db.Column(db.String(64), nullable=False)
+    recorded_by = db.Column(db.String(40), db.ForeignKey("users.id"), nullable=False)
+    __table_args__ = (
+        db.UniqueConstraint("run_id", "metric_code", name="uq_metric_measurement_run_code"),
+        db.CheckConstraint("status IN ('passed','failed','partial','not_verified')", name="status"),
+        db.CheckConstraint(
+            "total >= 0 AND passed >= 0 AND failed >= 0 AND skipped >= 0 AND passed + failed + skipped <= total",
+            name="counts",
+        ),
+        db.CheckConstraint("value IS NULL OR value >= 0", name="value"),
+        db.Index("ix_metric_measurement_code_time", "metric_code", "measured_at"),
+    )
+
+
 class User(db.Model):
     __tablename__ = "users"
     id = db.Column(db.String(40), primary_key=True, default=uid)
