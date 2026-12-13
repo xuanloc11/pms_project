@@ -7,8 +7,8 @@ from uuid import UUID
 
 from flask import Flask, g
 
-from pms_api.admin.channex_airbnb import airbnb_connection_link, state_signer
-from pms_api.channels.routes import manager_source_config
+from pms_api.admin.channex_airbnb_application import airbnb_connection_link, state_signer
+from pms_api.channels.application import manager_source_config
 from pms_api.security import ApiError
 
 PROPERTY = str(UUID(int=1))
@@ -24,7 +24,7 @@ class ChannelSourceTests(unittest.TestCase):
         self.app.config["CHANNEX_MANAGER_API_KEY_STAGING"] = "private-manager-staging-key"
         self.body = {"accountId": "system:staging", "propertyId": PROPERTY, "active": True}
         linked = patch(
-            "pms_api.channels.routes.connection",
+            "pms_api.channels.application.connection",
             return_value=SimpleNamespace(
                 property_id=PROPERTY,
                 environment="staging",
@@ -34,7 +34,7 @@ class ChannelSourceTests(unittest.TestCase):
         self.addCleanup(linked.stop)
 
     def test_system_source_requires_the_existing_authorized_property(self):
-        with patch("pms_api.channels.routes.connection", return_value=None):
+        with patch("pms_api.channels.application.connection", return_value=None):
             with self.assertRaises(ApiError) as caught:
                 manager_source_config("hotel-a", self.body)
         self.assertEqual(caught.exception.status, 403)
@@ -74,9 +74,12 @@ class ChannelSourceTests(unittest.TestCase):
     def test_own_hotel_source_cannot_be_repointed_to_another_property(self):
         source = SimpleNamespace(api_key="private-hotel-key")
         with (
-            patch("pms_api.admin.channex_remote.account_client", return_value=("staging", source)),
             patch(
-                "pms_api.channels.routes.connection",
+                "pms_api.admin.channex_remote_application.account_client",
+                return_value=("staging", source),
+            ),
+            patch(
+                "pms_api.channels.application.connection",
                 return_value=SimpleNamespace(property_id=PROPERTY),
             ),
         ):

@@ -119,7 +119,8 @@ class ChannelAriSnapshotTests(ChannelTestCase):
                 )
             finally:
                 event.remove(db.engine, "before_cursor_execute", record)
-            self.assertLessEqual(len(statements), 6, "ARI queries must not grow per day or type")
+            # Six inventory reads plus two batched reads for independent rate plans.
+            self.assertLessEqual(len(statements), 8, "ARI queries must not grow per day or type")
             return result
 
     def test_query_budget_is_constant_for_days_and_room_types(self):

@@ -97,7 +97,7 @@ def load_target(entity):
 
 
 def validate_load(client, connection, channel_id, target=None):
-    from ..admin.channex_channels import verify_channel
+    from pms_api.admin.channex_channels_application import verify_channel
 
     entity = verify_channel(client, channel_id, connection.property_id, mutable=True)
     attrs = entity["attributes"]
@@ -123,7 +123,7 @@ def validate_load(client, connection, channel_id, target=None):
 
 
 def onboarding_json(connection):
-    from .routes import job_json
+    from pms_api.channels.application import job_json
 
     if connection is None:
         return None
@@ -167,11 +167,13 @@ def onboarding_json(connection):
         "pendingBookings": pending,
         "reviewCount": reviews,
         "loads": [job_json(row) for row in loads],
+        "workflow": connection.onboarding_state or {},
     }
 
 
 def request_existing_bookings(environment, client, prop, entity):
-    from .routes import job_json
+    from pms_api.channels.application import job_json
+
     from .service import queue_job
 
     connection = db.session.scalar(
@@ -204,6 +206,20 @@ def request_existing_bookings(environment, client, prop, entity):
         dedupe,
         retry_failed=True,
     )
+    from .workflow import is_booking, save_checkpoint
+
+    if is_booking(entity):
+        save_checkpoint(
+            connection,
+            entity,
+            {
+                "phase": "ACTIVE_IMPORT_PENDING",
+                "importJobId": row.id,
+                "postActivationSeed": False,
+                "signedOffAt": None,
+                "signedOffBy": None,
+            },
+        )
     audit(
         "channel.booking_load_requested",
         "channel_job",

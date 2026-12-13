@@ -57,7 +57,7 @@ def history_query():
         not raw_size.isascii()
         or not raw_size.isdigit()
         or len(raw_size) > 3
-        or not 1 <= int(raw_size) <= 100
+        or (not 1 <= int(raw_size) <= 100)
     ):
         raise ApiError(422, "invalid_pagination", "Mỗi trang cần từ 1 đến 100 tác vụ.")
     filters = {key: args[key] for key in FILTERS - {"dateFrom", "dateTo"} if key in args}
@@ -73,19 +73,17 @@ def history_query():
     if revision is not None and (
         not 1 <= len(revision) <= 36
         or not revision.isascii()
-        or any(ord(char) < 33 or ord(char) > 126 for char in revision)
+        or any((ord(char) < 33 or ord(char) > 126 for char in revision))
     ):
         raise invalid_filter()
     start = filter_date(filters["dateFrom"]) if "dateFrom" in filters else None
     end = filter_date(filters["dateTo"]) if "dateTo" in filters else None
-    if start and end and start > end:
+    if start and end and (start > end):
         raise invalid_filter()
-    return args, int(raw_size), filters, start, end
+    return (args, int(raw_size), filters, start, end)
 
 
 def cursor_state(tenant_id, size, filters, timezone, token):
-    # Use the same session signing source as Channex's existing owner-link tokens.
-    # This works across API workers without introducing a new deployment secret.
     signer = URLSafeTimedSerializer(
         runtime().state.auth_session.token_hash, salt="channel-job-history-v1"
     )
@@ -97,7 +95,7 @@ def cursor_state(tenant_id, size, filters, timezone, token):
         "timezone": timezone,
     }
     if token is None:
-        return signer, {**binding, "snapshotAt": utcnow().isoformat(), "after": None, "page": 1}
+        return (signer, {**binding, "snapshotAt": utcnow().isoformat(), "after": None, "page": 1})
     try:
         if not token or len(token) > 4096:
             raise ValueError
@@ -105,9 +103,9 @@ def cursor_state(tenant_id, size, filters, timezone, token):
         if (
             not isinstance(state, dict)
             or set(state) != set(binding) | {"snapshotAt", "after", "page"}
-            or any(state[key] != value for key, value in binding.items())
-            or type(state["page"]) is not int
-            or not 1 <= state["page"] <= 2**31 - 1
+            or any((state[key] != value for key, value in binding.items()))
+            or (type(state["page"]) is not int)
+            or (not 1 <= state["page"] <= 2**31 - 1)
         ):
             raise ValueError
         snapshot = datetime.fromisoformat(state["snapshotAt"])
@@ -120,16 +118,16 @@ def cursor_state(tenant_id, size, filters, timezone, token):
         elif (
             not isinstance(after, list)
             or len(after) != 2
-            or not isinstance(after[1], str)
-            or not 1 <= len(after[1]) <= 40
-            or state["page"] == 1
+            or (not isinstance(after[1], str))
+            or (not 1 <= len(after[1]) <= 40)
+            or (state["page"] == 1)
         ):
             raise ValueError
         else:
             timestamp = datetime.fromisoformat(after[0])
             if timestamp.utcoffset() is None or timestamp > snapshot:
                 raise ValueError
-        return signer, state
+        return (signer, state)
     except BadData, ValueError, TypeError, KeyError, OverflowError:
         raise ApiError(
             422, "invalid_cursor", "Trang lịch sử không hợp lệ hoặc đã hết hạn. Tải lại lịch sử."
@@ -174,11 +172,7 @@ def handle_jobs(tenant_id):
     if len(jobs) > size:
         last = items[-1]
         next_cursor = signer.dumps(
-            {
-                **state,
-                "after": [last.created_at.isoformat(), last.id],
-                "page": state["page"] + 1,
-            }
+            {**state, "after": [last.created_at.isoformat(), last.id], "page": state["page"] + 1}
         )
     return {
         "items": [job_json(row) for row in items],

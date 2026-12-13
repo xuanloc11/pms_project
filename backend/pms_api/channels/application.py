@@ -3,10 +3,10 @@
 import hashlib
 import hmac
 import secrets
+from uuid import UUID
 
 from sqlalchemy import func, select
 
-from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..catalog.models import RoomType
@@ -14,7 +14,7 @@ from ..core_models import utcnow
 from ..extensions import db
 from ..security import GLOBAL_ROLES, ApiError, audit, set_context
 from ..subscriptions import lock_tenant
-from .client import BASES, ProviderError, remote_id
+from .client import BASES, ChannexClient, ProviderError, remote_id
 from .credentials import encrypt_credentials, load_credentials, storage_available, valid_secret
 from .models import (
     ChannelBooking,
@@ -30,7 +30,7 @@ PREFIX = "/api/tenants/<tenant_id>/channels"
 
 def expected_refs(tenant_id):
     suffix = hashlib.sha256(tenant_id.encode()).hexdigest()[:16].upper()
-    return "CHANNEX_API_KEY_" + suffix, "CHANNEX_WEBHOOK_SECRET_" + suffix
+    return ("CHANNEX_API_KEY_" + suffix, "CHANNEX_WEBHOOK_SECRET_" + suffix)
 
 
 def connection(tenant_id, *, active=False):
@@ -89,7 +89,7 @@ def connection_json(row):
     try:
         credentials = load_credentials(row)
     except ProviderError as error:
-        credentials, error_code = {}, error.code
+        credentials, error_code = ({}, error.code)
     return {
         "environment": row.environment,
         "propertyId": row.property_id,
@@ -117,6 +117,61 @@ def config_provider_error(error):
         if storage_error
         else "Không xác minh được khách sạn Channex. Kiểm tra API key, Property ID và môi trường.",
     ) from None
+
+
+def manager_source_config(tenant_id, data):
+    if runtime().state.user.global_role not in GLOBAL_ROLES:
+        raise ApiError(403, "forbidden", "Chỉ quản trị hệ thống được chọn nguồn Channex.")
+    if set(data) != {"accountId", "propertyId", "active"} or not isinstance(data["active"], bool):
+        raise ApiError(422, "invalid_channel_config", "Cấu hình Channex không hợp lệ.")
+    from pms_api.admin.channex_remote_application import MANAGER_KEYS, account_client
+
+    account_id = data["accountId"]
+    if not isinstance(account_id, str) or (
+        account_id not in MANAGER_KEYS and account_id != "hotel:" + tenant_id
+    ):
+        raise ApiError(
+            422,
+            "invalid_channel_source",
+            "Chọn tài khoản hệ thống hoặc nguồn của chính khách sạn này.",
+        )
+    existing = connection(tenant_id)
+    if (
+        account_id in MANAGER_KEYS
+        and (not (runtime().request.endpoint or "").startswith("channels.support_"))
+        and (
+            existing is None
+            or existing.property_id != uuid_input(data["propertyId"])
+            or existing.environment != MANAGER_KEYS[account_id][0]
+        )
+    ):
+        raise ApiError(
+            403,
+            "invalid_channel_source",
+            "Nguồn hệ thống chỉ được dùng cho kết nối khách sạn đã được cấp quyền.",
+        )
+    environment, source = account_client(account_id)
+    if account_id.startswith("hotel:"):
+        if uuid_input(data["propertyId"]) != existing.property_id:
+            raise ApiError(
+                422,
+                "invalid_channel_source",
+                "Nguồn khách sạn chỉ dùng cho khách sạn Channex đã liên kết.",
+            )
+    return {
+        "environment": environment,
+        "propertyId": data["propertyId"],
+        "active": data["active"],
+        "apiKey": source.api_key,
+    }
+
+
+def __getattr__(name):
+    if name in {"URL", "channels"}:
+        from importlib import import_module
+
+        return getattr(import_module(".urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def handle_snapshot(tenant_id):
@@ -168,21 +223,23 @@ def handle_snapshot(tenant_id):
 def handle_booking_reviews(tenant_id):
     from pms_api.admin.channex_remote_application import page_number, query_values
 
-    args = query_values({"page", "pageSize"})
-    page, size = page_number(args.get("page", "1")), page_number(args.get("pageSize", "25"))
+    args = query_values({"page", "pageSize", "reviewId"})
+    page, size = (page_number(args.get("page", "1")), page_number(args.get("pageSize", "25")))
     if size > 100:
         raise ApiError(422, "invalid_pagination", "Mỗi trang tối đa 100 hồ sơ cần xử lý.")
     pending = select(ChannelBookingReview).where(
-        ChannelBookingReview.tenant_id == tenant_id,
-        ChannelBookingReview.resolved_at.is_(None),
+        ChannelBookingReview.tenant_id == tenant_id, ChannelBookingReview.resolved_at.is_(None)
     )
+    if "reviewId" in args:
+        try:
+            review_id = str(UUID(args["reviewId"]))
+        except ValueError:
+            raise ApiError(422, "invalid_filter", "Mã hồ sơ đối soát không hợp lệ.") from None
+        pending = pending.where(ChannelBookingReview.id == review_id)
     count = db.session.scalar(select(func.count()).select_from(pending.subquery()))
     reviews = list(
         db.session.scalars(
-            pending.order_by(
-                ChannelBookingReview.created_at.desc(),
-                ChannelBookingReview.id.desc(),
-            )
+            pending.order_by(ChannelBookingReview.created_at.desc(), ChannelBookingReview.id.desc())
             .offset((page - 1) * size)
             .limit(size)
         )
@@ -235,7 +292,7 @@ def handle_catalog(tenant_id):
         credentials = load_credentials(row)
         if not valid_secret(credentials.get("apiKey")):
             raise ProviderError("credentials_unavailable")
-        client = channel_adapter(row.environment, credentials["apiKey"])
+        client = ChannexClient(row.environment, credentials["apiKey"])
         return catalog_options(
             row, client, (runtime().state.tenant.settings or {}).get("currency", "VND")
         )
@@ -255,55 +312,6 @@ def handle_catalog(tenant_id):
         ) from None
 
 
-def manager_source_config(tenant_id, data):
-    # Only system managers can reuse server-owned credentials. Tenant users
-    # still supply their own key and cannot enumerate or select other sources.
-    if runtime().state.user.global_role not in GLOBAL_ROLES:
-        raise ApiError(403, "forbidden", "Chỉ quản trị hệ thống được chọn nguồn Channex.")
-    if set(data) != {"accountId", "propertyId", "active"} or not isinstance(data["active"], bool):
-        raise ApiError(422, "invalid_channel_config", "Cấu hình Channex không hợp lệ.")
-    from pms_api.admin.channex_remote_application import MANAGER_KEYS, account_client
-
-    account_id = data["accountId"]
-    if not isinstance(account_id, str) or (
-        account_id not in MANAGER_KEYS and account_id != "hotel:" + tenant_id
-    ):
-        raise ApiError(
-            422,
-            "invalid_channel_source",
-            "Chọn tài khoản hệ thống hoặc nguồn của chính khách sạn này.",
-        )
-    existing = connection(tenant_id)
-    if (
-        account_id in MANAGER_KEYS
-        and not (runtime().request.endpoint or "").startswith("channels.support_")
-        and (
-            existing is None
-            or existing.property_id != uuid_input(data["propertyId"])
-            or existing.environment != MANAGER_KEYS[account_id][0]
-        )
-    ):
-        raise ApiError(
-            403,
-            "invalid_channel_source",
-            "Nguồn hệ thống chỉ được dùng cho kết nối khách sạn đã được cấp quyền.",
-        )
-    environment, source = account_client(account_id)
-    if account_id.startswith("hotel:"):
-        if uuid_input(data["propertyId"]) != existing.property_id:
-            raise ApiError(
-                422,
-                "invalid_channel_source",
-                "Nguồn khách sạn chỉ dùng cho khách sạn Channex đã liên kết.",
-            )
-    return {
-        "environment": environment,
-        "propertyId": data["propertyId"],
-        "active": data["active"],
-        "apiKey": source.api_key,
-    }
-
-
 def handle_save_config(tenant_id):
     data = runtime().payload()
     if "accountId" in data:
@@ -312,10 +320,11 @@ def handle_save_config(tenant_id):
     fields = {"environment", "propertyId", "active"}
     legacy = set(data) == legacy_fields
     if (
-        (not legacy and (not fields <= set(data) or set(data) - fields - {"apiKey"}))
+        not legacy
+        and (not fields <= set(data) or set(data) - fields - {"apiKey"})
         or not isinstance(data["environment"], str)
         or data["environment"] not in BASES
-        or not isinstance(data["active"], bool)
+        or (not isinstance(data["active"], bool))
         or (
             legacy and (data["credentialRef"], data["webhookSecretRef"]) != expected_refs(tenant_id)
         )
@@ -324,7 +333,7 @@ def handle_save_config(tenant_id):
             and (
                 not isinstance(data["apiKey"], str)
                 or len(data["apiKey"]) > 1024
-                or any(ord(char) < 32 or ord(char) > 126 for char in data["apiKey"])
+                or any((ord(char) < 32 or ord(char) > 126 for char in data["apiKey"]))
             )
         )
     ):
@@ -334,8 +343,8 @@ def handle_save_config(tenant_id):
     same_target = bool(
         row and (row.property_id, row.environment) == (property_id, data["environment"])
     )
-    reactivated = bool(same_target and not row.active and data["active"])
-    if row and not same_target:
+    reactivated = bool(same_target and (not row.active) and data["active"])
+    if row and (not same_target):
         if db.session.scalar(
             select(ChannelBooking.id).where(ChannelBooking.tenant_id == tenant_id).limit(1)
         ) or db.session.scalar(
@@ -347,7 +356,6 @@ def handle_save_config(tenant_id):
                 "Không đổi khách sạn hoặc môi trường sau khi có lịch sử đồng bộ.",
             )
     api_key = data.get("apiKey", "").strip()
-    # A server-held legacy key cannot authorize a caller-selected property.
     if not same_target and (legacy or not api_key):
         raise ApiError(422, "channel_api_key_required", "Nhập API key để xác minh khách sạn này.")
     ciphertext = row.secrets_ciphertext if same_target else None
@@ -360,14 +368,14 @@ def handle_save_config(tenant_id):
             webhook_secret = prior.get("webhookSecret", "")
             if not valid_secret(webhook_secret, 32):
                 webhook_secret = secrets.token_urlsafe(32)
-            channel_adapter(data["environment"], api_key).property(property_id)
+            ChannexClient(data["environment"], api_key).property(property_id)
             ciphertext = encrypt_credentials(
                 tenant_id, data["environment"], property_id, api_key, webhook_secret
             )
             verified_at = utcnow()
         elif reactivated and (not legacy or row.secrets_ciphertext is not None):
             credentials = load_credentials(row)
-            channel_adapter(data["environment"], credentials["apiKey"]).property(property_id)
+            ChannexClient(data["environment"], credentials["apiKey"]).property(property_id)
             verified_at = utcnow()
     except ProviderError as error:
         config_provider_error(error)
@@ -397,6 +405,9 @@ def handle_save_config(tenant_id):
     db.session.flush()
     if not same_target or reactivated:
         invalidate_inventory(row)
+    if not same_target:
+        row.onboarding_state = {}
+        row.booking_hotel_id = None
     if (
         row.active
         and row.secrets_ciphertext is not None
@@ -421,8 +432,8 @@ def handle_save_mapping(tenant_id):
         not {"roomTypeId", "channexRoomTypeId", "channexRatePlanId", "active"} <= set(data)
         or set(data)
         - {"roomTypeId", "channexRoomTypeId", "channexRatePlanId", "active", "inboundRatePlanIds"}
-        or not isinstance(data["active"], bool)
-        or not isinstance(data["roomTypeId"], str)
+        or (not isinstance(data["active"], bool))
+        or (not isinstance(data["roomTypeId"], str))
     ):
         raise ApiError(422, "invalid_channel_mapping", "Ánh xạ loại phòng không hợp lệ.")
     configuration = connection(tenant_id)
@@ -444,12 +455,12 @@ def handle_save_mapping(tenant_id):
     if (
         not isinstance(inbound, list)
         or len(inbound) > 99
-        or any(not isinstance(identifier, str) for identifier in inbound)
-        or len(set(inbound)) != len(inbound)
-        or remote_rate in inbound
+        or any((not isinstance(identifier, str) for identifier in inbound))
+        or (len(set(inbound)) != len(inbound))
+        or (remote_rate in inbound)
     ):
         raise ApiError(422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng không hợp lệ.")
-    inbound = sorted(uuid_input(identifier) for identifier in inbound)
+    inbound = sorted((uuid_input(identifier) for identifier in inbound))
     if len(set(inbound)) != len(inbound) or remote_rate in inbound:
         raise ApiError(422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng bị trùng.")
     inbound_changed = row is not None and inbound != sorted(row.inbound_rate_plan_ids or [])
@@ -463,7 +474,7 @@ def handle_save_mapping(tenant_id):
             "channel_mapping_has_history",
             "Ghép nối có dữ liệu hoặc lịch sử gửi cần bảo vệ; không thể đổi mã phòng/gói giá. Có thể yêu cầu tạm dừng để đóng bán.",
         )
-    if row and row.used_at and not set(row.inbound_rate_plan_ids or []) <= set(inbound):
+    if row and row.used_at and (not set(row.inbound_rate_plan_ids or []) <= set(inbound)):
         raise ApiError(
             409,
             "channel_mapping_has_history",
@@ -477,7 +488,7 @@ def handle_save_mapping(tenant_id):
                 "Đang đóng bán trên Channex. Theo dõi hoặc thử lại tác vụ tại Lịch sử đồng bộ trước khi bật lại.",
             )
         return mapping_json(row)
-    if row and row.active and not data["active"] and row.used_at is not None:
+    if row and row.active and (not data["active"]) and (row.used_at is not None):
         if inbound_changed:
             raise ApiError(
                 409,
@@ -492,7 +503,7 @@ def handle_save_mapping(tenant_id):
         audit("channel.pause_requested", "room_type", room_type.id)
         return mapping_json(row)
     target_modified = (
-        row is None or target_changed or inbound_changed or (data["active"] and not row.active)
+        row is None or target_changed or inbound_changed or (data["active"] and (not row.active))
     )
     if data["active"] or target_modified:
         if not configuration:
@@ -500,7 +511,7 @@ def handle_save_mapping(tenant_id):
         from .service import validate_mapping_target
 
         try:
-            client = channel_adapter(
+            client = ChannexClient(
                 configuration.environment, load_credentials(configuration)["apiKey"]
             )
             validate_mapping_target(
@@ -557,7 +568,7 @@ def handle_create_job(tenant_id):
     row = queue_job(tenant_id, runtime().state.user.id, kind, details)
     db.session.flush()
     audit("channel.queued", "channel_job", row.id, {"kind": kind})
-    return job_json(row), 202
+    return (job_json(row), 202)
 
 
 def handle_retry_job(tenant_id, job_id):
@@ -579,14 +590,7 @@ def handle_retry_job(tenant_id, job_id):
         invalidate_inventory(configuration)
     if row.status == "needs_review":
         row.payload = {**row.payload, "retryReview": True}
-    (
-        row.status,
-        row.error_code,
-        row.completed_at,
-        row.available_at,
-        row.attempts,
-        row.actor_id,
-    ) = (
+    row.status, row.error_code, row.completed_at, row.available_at, row.attempts, row.actor_id = (
         "queued",
         None,
         None,
@@ -595,7 +599,7 @@ def handle_retry_job(tenant_id, job_id):
         runtime().state.user.id,
     )
     audit("channel.retried", "channel_job", row.id)
-    return job_json(row), 202
+    return (job_json(row), 202)
 
 
 def handle_reconcile_inventory(tenant_id):
@@ -631,13 +635,15 @@ def handle_reconcile_inventory(tenant_id):
             {"propertyId": row.property_id, "revision": row.inventory_revision},
         )
     drain_pending_ari(row)
+    from .workflow import queue_reconciliation_ari
+
+    queue_reconciliation_ari(row)
     return {"onboarding": onboarding_json(row)}
 
 
 def handle_webhook(tenant_id):
     from .service import queue_job
 
-    # The registered custom header authenticates this callback before reading JSON.
     set_context(tenant_id=tenant_id)
     row = connection(tenant_id, active=True)
     try:
@@ -648,8 +654,8 @@ def handle_webhook(tenant_id):
     if (
         len(secret) < 32
         or len(supplied) > 1024
-        or not supplied.isascii()
-        or not hmac.compare_digest(secret.encode(), supplied.encode())
+        or (not supplied.isascii())
+        or (not hmac.compare_digest(secret.encode(), supplied.encode()))
     ):
         raise ApiError(401, "invalid_webhook_secret", "Webhook không được xác thực.")
     if runtime().request.content_length is None or runtime().request.content_length > 131072:
@@ -665,7 +671,7 @@ def handle_webhook(tenant_id):
     authorize_actor(tenant_id, row.actor_id, operation="pull_bookings")
     if data["event"] in INCIDENT_EVENTS:
         incident = receive_incident(tenant_id, data)
-        return {"accepted": True, "incidentId": incident.id}, 202
+        return ({"accepted": True, "incidentId": incident.id}, 202)
     if data["event"] not in {
         "booking",
         "booking_new",
@@ -673,7 +679,7 @@ def handle_webhook(tenant_id):
         "booking_cancellation",
         "non_acked_booking",
     }:
-        return {"accepted": True, "ignored": True}, 202
+        return ({"accepted": True, "ignored": True}, 202)
     body = data.get("payload") or {}
     if not isinstance(body, dict) or body.get("property_id", row.property_id) != row.property_id:
         raise ApiError(422, "invalid_channel_webhook", "Nội dung webhook không hợp lệ.")
@@ -686,4 +692,4 @@ def handle_webhook(tenant_id):
         details,
         "revision:" + details["revisionId"] if revision else None,
     )
-    return {"accepted": True}, 202
+    return ({"accepted": True}, 202)

@@ -10,8 +10,8 @@ from urllib.response import addinfourl
 
 from flask import Flask
 
-from pms_api.admin.channex_channels import adapter_json, channel_adapters, fields_json
-from pms_api.admin.channex_insights import booking_json
+from pms_api.admin.channex_channels_application import adapter_json, channel_adapters, fields_json
+from pms_api.admin.channex_insights_application import booking_json
 from pms_api.channels.client import ProviderError
 from pms_api.channels.exceptions import IncidentActionView
 from pms_api.channels.importer import revision_identity
@@ -94,7 +94,7 @@ class ChannelInputSecurityTests(unittest.TestCase):
         with (
             patch("pms_api.security.set_context"),
             patch("pms_api.security.db") as database,
-            patch("pms_api.channels.exceptions.begin_write") as begin_write,
+            patch("pms_api.channels.exceptions_application.begin_write") as begin_write,
         ):
             for value in ([], {}, ["resolve"], True, 1, None, "unknown"):
                 with self.subTest(value=value):

@@ -11,6 +11,15 @@ from decimal import Decimal
 
 from sqlalchemy import delete, or_, select
 
+from pms_api.bookings.application import (
+    add_stay,
+    commission_snapshot,
+    inventory,
+    money_value,
+    stay_dates,
+)
+from pms_api.catalog.application import lock_inventory
+
 from ..bookings.models import (
     Charge,
     Guest,
@@ -20,15 +29,7 @@ from ..bookings.models import (
     ReservationNight,
     ReservationRoom,
 )
-from ..bookings.routes import (
-    add_stay,
-    commission_snapshot,
-    inventory,
-    money_value,
-    stay_dates,
-)
 from ..catalog.models import Master, PhysicalRoom, RoomBlock, RoomType
-from ..catalog.routes import lock_inventory
 from ..core_models import utcnow
 from ..currencies import is_hotel_currency
 from ..extensions import db
@@ -82,7 +83,7 @@ def revision_identity(entity, property_id):
         inserted = (
             inserted.replace(tzinfo=UTC) if inserted.tzinfo is None else inserted.astimezone(UTC)
         )
-    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+    except KeyError, ValueError, TypeError, AttributeError, OverflowError:
         invalid("invalid_booking_revision")
     return {
         "id": identifier(entity.get("id")),

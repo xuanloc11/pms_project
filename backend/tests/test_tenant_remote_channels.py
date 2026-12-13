@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from pms_api.admin.channex_channels import revision
+from pms_api.admin.channex_channels_application import revision
 from pms_api.admin.feature_models import FeatureControl
 from pms_api.channels.client import ProviderError
 from pms_api.channels.models import ChannelConnection
@@ -50,7 +50,9 @@ class TenantRemoteChannelFixture(DomainTestCase):
         self.descriptor, self.descriptors = adapter(), None
         self.readiness, self.async_result = [], False
         self.provider._request.side_effect = self.transport
-        factory = patch("pms_api.channels.remote.ChannexClient", return_value=self.provider)
+        factory = patch(
+            "pms_api.channels.remote_application.ChannexClient", return_value=self.provider
+        )
         self.factory = factory.start()
         self.addCleanup(factory.stop)
         linked_property(self, PROPERTY)
@@ -219,12 +221,15 @@ class TenantRemoteChannelTests(TenantRemoteChannelFixture):
         )
         self.assertEqual(response.status_code, 200, response.json)
         for action in ("readiness", "activate", "deactivate"):
+            # Only provider readiness is insufficient for Booking.com now.
             response = self.remote(
                 "/" + CHANNEL + "/" + action,
                 method="POST",
                 body={"revision": self.detail()["revision"], "confirm": True},
             )
-            self.assertEqual(response.status_code, 200, response.json)
+            self.assertEqual(
+                response.status_code, 409 if action == "activate" else 200, response.json
+            )
         response = self.remote(
             "/" + CHANNEL,
             method="DELETE",

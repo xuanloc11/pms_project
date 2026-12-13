@@ -12,9 +12,9 @@ from sqlalchemy import create_engine, delete, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from pms_api.bookings.models import Reservation, ReservationNight
+from pms_api.channels.application import expected_refs
 from pms_api.channels.client import ProviderError
 from pms_api.channels.models import ChannelConnection, ChannelJob, ChannelRevision
-from pms_api.channels.routes import expected_refs
 from pms_api.channels.service import process_jobs
 from pms_api.core_models import Plan, Tenant, TenantUser, User, utcnow
 from pms_api.extensions import db
@@ -87,7 +87,9 @@ class ChannelTestCase(DomainTestCase):
         self.provider.catalog.side_effect = self.catalog
         self.provider.restrictions.side_effect = self.stored_restrictions
         self.provider.availability.side_effect = self.stored_availability
-        route_provider = patch("pms_api.channels.routes.ChannexClient", return_value=self.provider)
+        route_provider = patch(
+            "pms_api.channels.application.ChannexClient", return_value=self.provider
+        )
         route_provider.start()
         self.addCleanup(route_provider.stop)
         self.config = {
@@ -131,7 +133,9 @@ class ChannelTestCase(DomainTestCase):
         result = {}
         for value in self.provider.push_restrictions.call_args.args[0]:
             result.setdefault(value["rate_plan_id"], {})[value["date"]] = {
-                key: value[key] for key in ("rate", "stop_sell") if key in value
+                key: entry
+                for key, entry in value.items()
+                if key not in {"property_id", "rate_plan_id", "date"}
             }
         return result
 
@@ -710,7 +714,9 @@ class ChannelIntegrationTests(ChannelTestCase):
         self.assertEqual(
             self.request("post", f"/channels/jobs/{failed_id}/retry", json={}).status_code, 202
         )
-        with patch("pms_api.channels.service.utcnow", return_value=utcnow() + timedelta(seconds=7)):
+        with patch(
+            "pms_api.channels.service.utcnow", return_value=utcnow() + timedelta(seconds=13)
+        ):
             self.run_jobs()
         self.assertEqual(self.jobs()[0]["errorCode"], "provider_rejected")
         self.provider.push_availability.assert_called_once()
@@ -782,9 +788,9 @@ class ChannelIntegrationTests(ChannelTestCase):
 
         instant = utcnow()
         with self.app.app_context(), patch("pms_api.channels.service.utcnow", return_value=instant):
-            self.assertEqual(schedule_jobs(self.tenant_id), 13)
+            self.assertEqual(schedule_jobs(self.tenant_id), 25)
             self.assertEqual(schedule_jobs(self.tenant_id), 0)
-        self.assertEqual(len(self.jobs()), 13)
+        self.assertEqual(len(self.jobs()), 25)
         self.provider.feed.return_value = [revision()]
         self.provider.revision.return_value = revision()
         self.run_jobs(15)

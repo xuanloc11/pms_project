@@ -37,6 +37,7 @@ class URL(CommonURL):
     RETRY_JOB = "/api/tenants/<tenant_id>/channels/jobs/<job_id>/retry"
     WEBHOOK = "/api/channex/webhooks/<tenant_id>"
     RECONCILE_INVENTORY = "/api/tenants/<tenant_id>/channels/onboarding/reconcile"
+    RATE_SCHEDULE = "/api/tenants/<tenant_id>/channels/rate-plans/<rate_plan_id>/prices"
 
     REMOTE_CHANNELS = "/api/tenants/<tenant_id>/channels/remote"
     REMOTE_CREATE_CHANNEL = "/api/tenants/<tenant_id>/channels/remote"
@@ -57,6 +58,14 @@ class URL(CommonURL):
 
 
 channels = Blueprint("channels", __name__)
+
+URL.register(
+    channels,
+    URL.RATE_SCHEDULE,
+    "pms_api.channels.rate_pricing:RateScheduleView",
+    endpoint="rate_schedule",
+    methods=["GET", "PUT"],
+)
 
 CommonURL.register(
     channels,

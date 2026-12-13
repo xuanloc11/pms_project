@@ -1,21 +1,15 @@
 """Provider contract checks use no Flask, credentials, database or network."""
 
-import importlib.util
 import io
 import json
 import socket
 import ssl
 import unittest
-from pathlib import Path
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
 from uuid import UUID
 
-spec = importlib.util.spec_from_file_location(
-    "channex_client", Path(__file__).resolve().parents[1] / "pms_api/channels/client.py"
-)
-client = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(client)
+from pms_api.channels import client
 
 
 class Response(io.BytesIO):
@@ -45,7 +39,12 @@ class ChannexClientTests(unittest.TestCase):
                 self.assertEqual(query["filter[date][gte]"], ["2030-01-01"])
                 self.assertEqual(query["filter[date][lte]"], ["2030-01-02"])
                 if method == "restrictions":
-                    self.assertEqual(query["filter[restrictions]"], ["rate,stop_sell"])
+                    self.assertEqual(
+                        query["filter[restrictions]"],
+                        [
+                            "rate,stop_sell,min_stay_arrival,min_stay_through,max_stay,closed_to_arrival,closed_to_departure"
+                        ],
+                    )
                 transport.open.return_value = Response(b'{"data": []}')
                 with self.assertRaises(client.ProviderError):
                     getattr(provider, method)(identifier, "2030-01-01", "2030-01-02")

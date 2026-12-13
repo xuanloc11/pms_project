@@ -14,18 +14,13 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
+from .errors import ProviderError as ProviderError
+
 BASES = {
     "staging": "https://staging.channex.io/api/v1",
     "production": "https://app.channex.io/api/v1",
 }
 MAX_RESPONSE = 2 * 1024 * 1024
-
-
-class ProviderError(Exception):
-    def __init__(self, code, retryable=False, *, http_status=None, failure_type=None):
-        self.code, self.retryable = code, retryable
-        self.http_status, self.failure_type = http_status, failure_type
-        super().__init__(code)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -38,7 +33,7 @@ def remote_id(value):
         if not isinstance(value, str) or len(value) != 36:
             raise ValueError
         return str(UUID(value))
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         raise ProviderError("invalid_remote_id") from None
 
 
@@ -140,7 +135,7 @@ class ChannexClient:
             else:
                 failure_type = "transport"
             raise ProviderError("provider_unavailable", True, failure_type=failure_type) from None
-        except (ValueError, UnicodeDecodeError, RecursionError):
+        except ValueError, UnicodeDecodeError, RecursionError:
             raise ProviderError("provider_invalid_response") from None
 
     def feed(self, property_id, page=1):
@@ -242,7 +237,7 @@ class ChannexClient:
                     and isinstance(related, dict)
                     and related.get("id") == property_id
                 )
-            except (KeyError, TypeError, AttributeError):
+            except KeyError, TypeError, AttributeError:
                 raise ProviderError("provider_invalid_response") from None
 
         found, seen, expected_total = [], set(), None
@@ -371,7 +366,7 @@ class ChannexClient:
                 "filter[property_id]": remote_id(property_id),
                 "filter[date][gte]": start,
                 "filter[date][lte]": end,
-                "filter[restrictions]": "rate,stop_sell",
+                "filter[restrictions]": "rate,stop_sell,min_stay_arrival,min_stay_through,max_stay,closed_to_arrival,closed_to_departure",
             },
         )
         if not isinstance(result.get("data"), dict):

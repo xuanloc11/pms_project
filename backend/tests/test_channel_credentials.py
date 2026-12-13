@@ -9,6 +9,7 @@ from uuid import UUID
 from cryptography.fernet import Fernet
 from sqlalchemy import select
 
+from pms_api.channels.application import expected_refs
 from pms_api.channels.client import ProviderError
 from pms_api.channels.credentials import (
     encrypt_credentials,
@@ -16,7 +17,6 @@ from pms_api.channels.credentials import (
     storage_available,
 )
 from pms_api.channels.models import ChannelConnection, ChannelJob, ChannelMapping
-from pms_api.channels.routes import expected_refs
 from pms_api.channels.service import process_jobs
 from pms_api.core_models import AuditLog
 from pms_api.extensions import db

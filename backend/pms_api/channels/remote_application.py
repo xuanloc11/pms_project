@@ -24,12 +24,12 @@ from pms_api.admin.channex_remote_application import (
     verify_property,
 )
 from pms_api.channels.application import connection
-from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..security import ApiError
-from .client import ProviderError
+from .client import ChannexClient, ProviderError
 from .credentials import load_credentials, valid_secret
+from .workflow import WORKFLOW_ACTIONS
 
 
 def hotel_context(tenant_id):
@@ -40,8 +40,8 @@ def hotel_context(tenant_id):
         key = load_credentials(row).get("apiKey")
         if not valid_secret(key):
             raise ProviderError("credentials_unavailable")
-        client = channel_adapter(row.environment, key)
-        return row.environment, client, verify_property(client, row.property_id)
+        client = ChannexClient(row.environment, key)
+        return (row.environment, client, verify_property(client, row.property_id))
     except ProviderError as error:
         provider_error(error)
 
@@ -86,7 +86,11 @@ def handle_save_remote_channel(tenant_id, channel_id=None):
 
 def handle_remote_channel_action(tenant_id, channel_id, action=None):
     deleting = runtime().request.method == "DELETE"
-    if not deleting and action not in {"readiness", "activate", "deactivate", "load_bookings"}:
+    if (
+        not deleting
+        and action
+        not in {"readiness", "activate", "deactivate", "load_bookings"} | WORKFLOW_ACTIONS
+    ):
         invalid()
     data = mutation_data({"revision", "confirm"}, {"revision"})
     if (deleting or action != "readiness") and data.get("confirm") is not True:
@@ -103,11 +107,7 @@ def handle_remote_airbnb_link(tenant_id):
     data = input_fields({"name", "returnOrigin"}, {"groupId", "channelId"})
     environment, client, prop = hotel_context(tenant_id)
     return airbnb_connection_link(
-        environment,
-        client,
-        prop,
-        {**data, "accountId": "hotel:" + tenant_id},
-        tenant_id=tenant_id,
+        environment, client, prop, {**data, "accountId": "hotel:" + tenant_id}, tenant_id=tenant_id
     )
 
 

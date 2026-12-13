@@ -1,21 +1,17 @@
-"""Durable bounded work; imports and ACK jobs commit before any remote ACK.
-
-Publishers serialize per hotel; ARI network calls release the tenant mutation
-lock after persisting a claim, publication footprint and cooldown. New hotel
-writes enqueue a fresh job while the previous snapshot is in flight.
-"""
+"Durable bounded work; imports and ACK jobs commit before any remote ACK.\n\nPublishers serialize per hotel; ARI network calls release the tenant mutation\nlock after persisting a claim, publication footprint and cooldown. New hotel\nwrites enqueue a fresh job while the previous snapshot is in flight.\n"
 
 from collections import defaultdict
 from datetime import date, timedelta
 from urllib.parse import quote
 
-from flask import current_app, g
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from pms_api.catalog.application import date_range, money_value
+from pms_api.ports import runtime
+
 from ..bookings.models import ReservationRoom
 from ..catalog.models import DailyRate, PhysicalRoom, RoomBlock, RoomType
-from ..catalog.routes import date_range, money_value
 from ..core_models import TenantUser, User, utcnow
 from ..extensions import db
 from ..pricing.engine import business_date
@@ -32,6 +28,7 @@ from .models import (
 )
 
 ARI_KINDS = ("push_ari", "pause_mapping")
+ARI_HORIZON = 730
 ACK_OUTCOMES = ("imported", "stale", "cancelled")
 DEFERRED = object()
 
@@ -53,10 +50,10 @@ def queue_job(tenant_id, actor_id, kind, details, dedupe=None, *, retry_failed=F
                 ChannelJob.tenant_id == tenant_id, ChannelJob.dedupe_key == dedupe
             )
         )
-        if existing and not (retry_failed and existing.status == "failed"):
+        if existing and (not (retry_failed and existing.status == "failed")):
             return existing
     if kind in {"push_ari", "setup_webhook"} or (
-        kind == "pull_bookings" and not details.get("revisionId")
+        kind == "pull_bookings" and (not details.get("revisionId"))
     ):
         job_payload = (
             ChannelJob.payload.op("-")("priority") if kind == "push_ari" else ChannelJob.payload
@@ -70,7 +67,6 @@ def queue_job(tenant_id, actor_id, kind, details, dedupe=None, *, retry_failed=F
             )
         )
         if existing:
-            # Coalescing with the daily baseline must retain an inventory change's priority.
             if kind == "push_ari" and (not dedupe or existing.dedupe_key is None):
                 existing.payload = {**existing.payload, "priority": "change"}
             if dedupe and existing.dedupe_key is None:
@@ -88,7 +84,7 @@ def queue_job(tenant_id, actor_id, kind, details, dedupe=None, *, retry_failed=F
     if existing is not None:
         existing.status = "queued"
         existing.error_code = existing.completed_at = None
-        existing.available_at, existing.attempts, existing.actor_id = utcnow(), 0, actor_id
+        existing.available_at, existing.attempts, existing.actor_id = (utcnow(), 0, actor_id)
         audit("channel.retried", "channel_job", existing.id)
         return existing
     row = ChannelJob(
@@ -111,11 +107,9 @@ def authorize_actor(tenant_id, actor_id, *, operation=None):
     )
     if not user or not user.active or (not membership and user.global_role not in GLOBAL_ROLES):
         raise ApiError(403, "channel_actor_revoked", "Người cấu hình kênh không còn quyền đồng bộ.")
-    g.user, g.role = user, "HOTEL_OWNER"
-    # System support jobs use the existing background scope for this hotel only.
-    # HTTP requests always keep their actor and use the narrower OTA policies.
+    runtime().state.user, runtime().state.role = (user, "HOTEL_OWNER")
     set_context("" if user.global_role in GLOBAL_ROLES else user.id, tenant_id)
-    if g.tenant.status != "active":
+    if runtime().state.tenant.status != "active":
         raise ApiError(403, "tenant_suspended", "Khách sạn đang bị tạm ngưng.")
     enforce_entitlements("channels.write", operation=operation)
 
@@ -141,7 +135,7 @@ def enqueue_audit(entry):
         entry.event in {"master.saved", "master.toggled"}
         and entry.entity_type in {"rooms", "roomTypes"}
     )
-    if not bounded and not rolling:
+    if not bounded and (not rolling):
         return
     connection = db.session.scalar(
         select(ChannelConnection).where(
@@ -156,7 +150,7 @@ def enqueue_audit(entry):
         .limit(1)
     ):
         return
-    today = business_date(g.tenant)
+    today = business_date(runtime().state.tenant)
     ranges = []
     details = entry.details or {}
     for start_key, end_key in (
@@ -169,7 +163,7 @@ def enqueue_audit(entry):
                 (date.fromisoformat(details[start_key]), date.fromisoformat(details[end_key]))
             )
     if rolling or not ranges:
-        ranges.append((today, today + timedelta(days=366)))
+        ranges.append((today, today + timedelta(days=ARI_HORIZON)))
     for first, last in ranges:
         first = max(today, first)
         if first >= last:
@@ -191,7 +185,6 @@ def enqueue_audit(entry):
             except ApiError as error:
                 if error.code != "channel_queue_full":
                     raise
-                # Keep inventory intent in the booking transaction even under backpressure.
                 connection.pending_ari_start = min(connection.pending_ari_start or first, first)
                 connection.pending_ari_end = max(connection.pending_ari_end or last, last)
                 connection.pending_ari_since = connection.pending_ari_since or utcnow()
@@ -202,10 +195,10 @@ def enqueue_audit(entry):
 def drain_pending_ari(connection):
     if connection.inventory_reconciled_at is None:
         return
-    first, last = connection.pending_ari_start, connection.pending_ari_end
+    first, last = (connection.pending_ari_start, connection.pending_ari_end)
     if first is None:
         return
-    first = max(first, business_date(g.tenant))
+    first = max(first, business_date(runtime().state.tenant))
     while first < last:
         end = min(last, first + timedelta(days=31))
         try:
@@ -213,10 +206,7 @@ def drain_pending_ari(connection):
                 connection.tenant_id,
                 connection.actor_id,
                 "push_ari",
-                {
-                    "start": first.isoformat(),
-                    "end": end.isoformat(),
-                },
+                {"start": first.isoformat(), "end": end.isoformat()},
             )
         except ApiError as error:
             if error.code != "channel_queue_full":
@@ -233,13 +223,13 @@ def drain_pending_ari(connection):
 def _relationship(entity, key):
     try:
         return entity["relationships"][key]["data"]["id"]
-    except (KeyError, TypeError):
+    except KeyError, TypeError:
         raise ProviderError("channel_mapping_invalid") from None
 
 
 def _catalog_index(entities):
     if not isinstance(entities, list) or any(
-        not isinstance(e, dict) or not isinstance(e.get("attributes"), dict) for e in entities
+        (not isinstance(e, dict) or not isinstance(e.get("attributes"), dict) for e in entities)
     ):
         raise ProviderError("provider_invalid_response")
     result = {remote_id(e.get("id")): e for e in entities}
@@ -252,8 +242,8 @@ def supported_rate_plan(attributes, currency):
     return (
         attributes.get("sell_mode") == "per_room"
         and attributes.get("rate_mode") == "manual"
-        and attributes.get("currency") == currency
-        and attributes.get("inherit_rate", False) is False
+        and (attributes.get("currency") == currency)
+        and (attributes.get("inherit_rate", False) is False)
     )
 
 
@@ -270,17 +260,17 @@ def catalog_options(connection, client, currency, *, remote_view=False):
 def rate_defaults(attributes):
     options = attributes.get("options")
     if options is None:
-        return None, False
+        return (None, False)
     if not isinstance(options, list) or len(options) > 50:
         raise ProviderError("provider_invalid_response")
-    primary, seen = [], set()
+    primary, seen = ([], set())
     for option in options:
         if (
             not isinstance(option, dict)
             or type(option.get("occupancy")) is not int
-            or not 1 <= option["occupancy"] <= 50
-            or not isinstance(option.get("is_primary"), bool)
-            or option["occupancy"] in seen
+            or (not 1 <= option["occupancy"] <= 50)
+            or (not isinstance(option.get("is_primary"), bool))
+            or (option["occupancy"] in seen)
         ):
             raise ProviderError("provider_invalid_response")
         seen.add(option["occupancy"])
@@ -303,16 +293,16 @@ def rate_defaults(attributes):
     editable = (
         len(options) == 1
         and supported_rate_plan(attributes, attributes.get("currency"))
-        and attributes.get("ui_read_only", False) is False
-        and options[0].get("derived_option") in (None, {})
+        and (attributes.get("ui_read_only", False) is False)
+        and (options[0].get("derived_option") in (None, {}))
     )
-    return value, editable
+    return (value, editable)
 
 
 def catalog_values(room_entities, rate_entities, property_id, currency, *, remote_view=False):
     rooms = _catalog_index(room_entities)
     rates = _catalog_index(rate_entities)
-    room_types, rate_plans = [], []
+    room_types, rate_plans = ([], [])
     for index, output in ((rooms, room_types), (rates, rate_plans)):
         for identifier, entity in index.items():
             attributes = entity["attributes"]
@@ -321,7 +311,7 @@ def catalog_values(room_entities, rate_entities, property_id, currency, *, remot
                 not isinstance(title, str)
                 or not title.strip()
                 or len(title) > 500
-                or _relationship(entity, "property") != property_id
+                or (_relationship(entity, "property") != property_id)
             ):
                 raise ProviderError("provider_invalid_response")
             value = {"id": identifier, "name": title}
@@ -349,12 +339,12 @@ def catalog_values(room_entities, rate_entities, property_id, currency, *, remot
                     room_type_id not in rooms
                     or not isinstance(rate_currency, str)
                     or len(rate_currency) != 3
-                    or not rate_currency.isascii()
-                    or not rate_currency.isalpha()
-                    or not rate_currency.isupper()
-                    or not isinstance(attributes.get("sell_mode"), str)
-                    or not isinstance(attributes.get("rate_mode"), str)
-                    or not isinstance(attributes.get("inherit_rate", False), bool)
+                    or (not rate_currency.isascii())
+                    or (not rate_currency.isalpha())
+                    or (not rate_currency.isupper())
+                    or (not isinstance(attributes.get("sell_mode"), str))
+                    or (not isinstance(attributes.get("rate_mode"), str))
+                    or (not isinstance(attributes.get("inherit_rate", False), bool))
                 ):
                     raise ProviderError("provider_invalid_response")
                 value.update(
@@ -377,7 +367,7 @@ def publication_ranges(ranges):
     """Merge exclusive date windows; keep future windows outside the rolling baseline."""
     merged = []
     for start, end in sorted(
-        (date.fromisoformat(r["start"]), date.fromisoformat(r["end"])) for r in ranges
+        ((date.fromisoformat(r["start"]), date.fromisoformat(r["end"])) for r in ranges)
     ):
         if end <= start:
             raise ProviderError("channel_mapping_invalid")
@@ -402,16 +392,15 @@ def prepare_publication(tenant_id, job, connection, client, *, validate=True):
         return False
     recorded = {
         mapping.id: publication_ranges(
-            [
-                *mapping.published_ranges,
-                {"start": job.payload["start"], "end": job.payload["end"]},
-            ]
+            [*mapping.published_ranges, {"start": job.payload["start"], "end": job.payload["end"]}]
         )
         for mapping in mappings
     }
     if all(
-        mapping.used_at is not None and mapping.published_ranges == recorded[mapping.id]
-        for mapping in mappings
+        (
+            mapping.used_at is not None and mapping.published_ranges == recorded[mapping.id]
+            for mapping in mappings
+        )
     ):
         return False
     if validate:
@@ -432,20 +421,20 @@ def pause_mapping(tenant_id, job, connection, client):
         raise ProviderError("channel_mapping_pause_pending")
     rooms = _catalog_index(client.catalog("room_types", connection.property_id))
     rates = _catalog_index(client.catalog("rate_plans", connection.property_id))
-    room, rate = rooms.get(mapping.remote_room_type_id), rates.get(mapping.remote_rate_plan_id)
+    room, rate = (rooms.get(mapping.remote_room_type_id), rates.get(mapping.remote_rate_plan_id))
     if (
         not room
         or not rate
         or _relationship(room, "property") != connection.property_id
-        or _relationship(rate, "property") != connection.property_id
-        or _relationship(rate, "room_type") != mapping.remote_room_type_id
+        or (_relationship(rate, "property") != connection.property_id)
+        or (_relationship(rate, "room_type") != mapping.remote_room_type_id)
     ):
         raise ProviderError("channel_mapping_invalid")
-    today = business_date(g.tenant)
+    today = business_date(runtime().state.tenant)
     ranges = publication_ranges(
         [
             *mapping.published_ranges,
-            {"start": today.isoformat(), "end": (today + timedelta(days=366)).isoformat()},
+            {"start": today.isoformat(), "end": (today + timedelta(days=ARI_HORIZON)).isoformat()},
         ]
     )
     values = [
@@ -469,7 +458,7 @@ def pause_mapping(tenant_id, job, connection, client):
             for value in values
         ]
     )
-    mapping.active, mapping.pause_requested = False, False
+    mapping.active, mapping.pause_requested = (False, False)
     audit("channel.paused", "room_type", mapping.room_type_id)
 
 
@@ -484,10 +473,10 @@ def validate_mapping_target(connection, client, room_id, rate_id, inbound_ids, c
             not rate
             or _relationship(rate, "property") != connection.property_id
             or _relationship(rate, "room_type") != room_id
-            or rate["attributes"].get("currency") != currency
+            or (rate["attributes"].get("currency") != currency)
         ):
             raise ProviderError("channel_mapping_invalid")
-        if identifier == rate_id and not supported_rate_plan(rate["attributes"], currency):
+        if identifier == rate_id and (not supported_rate_plan(rate["attributes"], currency)):
             raise ProviderError("channel_rate_plan_unsupported")
 
 
@@ -496,8 +485,7 @@ def booking_inventory_hold(tenant_id):
     return or_(
         select(ChannelBookingReview.id)
         .where(
-            ChannelBookingReview.tenant_id == tenant_id,
-            ChannelBookingReview.resolved_at.is_(None),
+            ChannelBookingReview.tenant_id == tenant_id, ChannelBookingReview.resolved_at.is_(None)
         )
         .exists(),
         select(ChannelJob.id)
@@ -531,23 +519,18 @@ def ari_snapshot(tenant_id, connection, client, details):
         )
     )
     mappings = [mapping for mapping, _hold in targets]
-    inventory_hold = any(hold for _mapping, hold in targets)
+    inventory_hold = any((hold for _mapping, hold in targets))
     if not mappings or len(mappings) > 50:
         raise ProviderError("channel_mapping_required")
-    # Validate property ownership and per-room manual rate currency before sending
-    # amounts. A UUID by itself is not sufficient evidence of a correct mapping.
     remote_rooms = _catalog_index(client.catalog("room_types", connection.property_id))
     remote_rates = _catalog_index(client.catalog("rate_plans", connection.property_id))
-    availability, restrictions = [], []
-    currency = (g.tenant.settings or {}).get("currency", "VND")
+    availability, restrictions = ([], [])
+    currency = (runtime().state.tenant.settings or {}).get("currency", "VND")
     type_ids = {mapping.room_type_id for mapping in mappings}
     room_types = {
         r.id: r
         for r in db.session.scalars(
-            select(RoomType).where(
-                RoomType.tenant_id == tenant_id,
-                RoomType.id.in_(type_ids),
-            )
+            select(RoomType).where(RoomType.tenant_id == tenant_id, RoomType.id.in_(type_ids))
         )
     }
     overrides = {
@@ -570,7 +553,7 @@ def ari_snapshot(tenant_id, connection, client, details):
         )
     ):
         rooms_by_type[type_id].add(room_id)
-    blocked, booked = defaultdict(set), defaultdict(int)
+    blocked, booked = (defaultdict(set), defaultdict(int))
     for block in db.session.scalars(
         select(RoomBlock).where(
             RoomBlock.tenant_id == tenant_id,
@@ -583,9 +566,7 @@ def ari_snapshot(tenant_id, connection, client, details):
                 blocked[day].add(block.room_id)
     for type_id, start, end in db.session.execute(
         select(
-            ReservationRoom.room_type_id,
-            ReservationRoom.check_in,
-            ReservationRoom.check_out,
+            ReservationRoom.room_type_id, ReservationRoom.check_in, ReservationRoom.check_out
         ).where(
             ReservationRoom.tenant_id == tenant_id,
             ReservationRoom.room_type_id.in_(type_ids),
@@ -597,6 +578,45 @@ def ari_snapshot(tenant_id, connection, client, details):
         for day in days:
             if start <= day < end:
                 booked[type_id, day] += 1
+    from ..catalog.models import DailyPlanRate, RoomRatePlan
+
+    independent_plans = list(
+        db.session.scalars(
+            select(RoomRatePlan).where(
+                RoomRatePlan.tenant_id == tenant_id,
+                RoomRatePlan.active.is_(True),
+                RoomRatePlan.remote_rate_plan_id.is_not(None),
+                RoomRatePlan.environment == connection.environment,
+                RoomRatePlan.property_id == connection.property_id,
+            )
+        )
+    )
+    independent_values = {
+        (row.rate_plan_id, row.date): row
+        for row in db.session.scalars(
+            select(DailyPlanRate).where(
+                DailyPlanRate.tenant_id == tenant_id, DailyPlanRate.date.in_(days)
+            )
+        )
+    }
+    for plan in independent_plans:
+        mapped_room = next(
+            (
+                item.remote_room_type_id
+                for item in mappings
+                if item.room_type_id == plan.room_type_id
+            ),
+            None,
+        )
+        remote = remote_rates.get(plan.remote_rate_plan_id)
+        if (
+            not mapped_room
+            or not remote
+            or _relationship(remote, "property") != connection.property_id
+            or (_relationship(remote, "room_type") != mapped_room)
+            or (not supported_rate_plan(remote.get("attributes", {}), currency))
+        ):
+            raise ProviderError("channel_rate_plan_unsupported")
     for mapping in mappings:
         remote_room, remote_rate = (
             remote_rooms.get(mapping.remote_room_type_id),
@@ -606,35 +626,44 @@ def ari_snapshot(tenant_id, connection, client, details):
             not remote_room
             or not remote_rate
             or _relationship(remote_room, "property") != connection.property_id
-            or _relationship(remote_rate, "property") != connection.property_id
-            or _relationship(remote_rate, "room_type") != mapping.remote_room_type_id
+            or (_relationship(remote_rate, "property") != connection.property_id)
+            or (_relationship(remote_rate, "room_type") != mapping.remote_room_type_id)
         ):
             raise ProviderError("channel_mapping_invalid")
         attributes = remote_rate.get("attributes", {})
         if not supported_rate_plan(attributes, currency):
             raise ProviderError("channel_rate_plan_unsupported")
         room_type = room_types[mapping.room_type_id]
+        room_plans = [plan for plan in independent_plans if plan.room_type_id == room_type.id]
+        primary_plan = next(
+            (
+                plan
+                for plan in room_plans
+                if plan.remote_rate_plan_id == mapping.remote_rate_plan_id
+            ),
+            None,
+        )
         for day in days:
             capacity = len(rooms_by_type[room_type.id] - blocked[day]) if room_type.active else 0
             available = capacity - booked[room_type.id, day]
-            if available < 0 and not inventory_hold:
+            if available < 0 and (not inventory_hold):
                 raise ProviderError("channel_inventory_inconsistent")
             override = overrides.get((room_type.id, day))
-            stop_sell = (
-                inventory_hold
-                or mapping.pause_requested
-                or not room_type.active
-                or bool(override and override.stop_sell)
-            )
+            global_stop = inventory_hold or mapping.pause_requested or (not room_type.active)
+            stop_sell = global_stop or bool(override and override.stop_sell)
             price = override.price if override else room_type.base_price
-            if price <= 0 and not stop_sell:
+            if primary_plan:
+                own = independent_values.get((primary_plan.id, day))
+                price = own.price if own else primary_plan.base_price
+                stop_sell = global_stop or bool(own and own.stop_sell)
+            if price <= 0 and (not stop_sell):
                 raise ProviderError("channel_rate_invalid")
             availability.append(
                 {
                     "property_id": connection.property_id,
                     "room_type_id": mapping.remote_room_type_id,
                     "date": day.isoformat(),
-                    "availability": 0 if stop_sell else available,
+                    "availability": 0 if (global_stop if room_plans else stop_sell) else available,
                 }
             )
             restriction = {
@@ -642,11 +671,32 @@ def ari_snapshot(tenant_id, connection, client, details):
                 "rate_plan_id": mapping.remote_rate_plan_id,
                 "date": day.isoformat(),
                 "stop_sell": stop_sell,
+                "min_stay_arrival": 1,
+                "min_stay_through": 1,
+                "max_stay": 0,
+                "closed_to_arrival": False,
+                "closed_to_departure": False,
             }
             if price > 0:
                 restriction["rate"] = str(price)
+            if primary_plan:
+                own = independent_values.get((primary_plan.id, day))
+                restriction["rate"] = str(own.price if own else primary_plan.base_price)
+                restriction["stop_sell"] = stop_sell or bool(own and own.stop_sell)
             restrictions.append(restriction)
-    return availability, restrictions
+            for plan in room_plans:
+                if plan is primary_plan:
+                    continue
+                own = independent_values.get((plan.id, day))
+                restrictions.append(
+                    {
+                        **restriction,
+                        "rate_plan_id": plan.remote_rate_plan_id,
+                        "rate": str(own.price if own else plan.base_price),
+                        "stop_sell": global_stop or bool(own and own.stop_sell),
+                    }
+                )
+    return (availability, restrictions)
 
 
 def verify_cancellation(client, entity, property_id):
@@ -660,9 +710,9 @@ def verify_cancellation(client, entity, property_id):
             not isinstance(booking, dict)
             or booking.get("id") != requested["bookingId"]
             or booking.get("type") != "booking"
-            or not isinstance(booking.get("attributes"), dict)
-            or booking["attributes"].get("status") != "cancelled"
-            or booking["attributes"].get("property_id", property_id) != property_id
+            or (not isinstance(booking.get("attributes"), dict))
+            or (booking["attributes"].get("status") != "cancelled")
+            or (booking["attributes"].get("property_id", property_id) != property_id)
         ):
             invalid("channel_cancellation_unverified")
         latest_id = remote_id(booking["attributes"].get("revision_id"))
@@ -673,7 +723,7 @@ def verify_cancellation(client, entity, property_id):
             latest["id"] != latest_id
             or latest["bookingId"] != requested["bookingId"]
             or latest["status"] != "cancelled"
-            or latest["insertedAt"] < requested["insertedAt"]
+            or (latest["insertedAt"] < requested["insertedAt"])
         ):
             invalid("channel_cancellation_unverified")
         return latest
@@ -691,10 +741,12 @@ def _run_job(tenant_id, job, connection, client):
 
         validate_load(client, connection, job.payload.get("channelId"), job.payload.get("target"))
         client.load_future_reservations(job.payload["channelId"])
+        job.status = "succeeded"
+        queue_job(tenant_id, job.actor_id, "pull_bookings", {})
     elif job.kind == "pause_mapping":
         pause_mapping(tenant_id, job, connection, client)
     elif job.kind == "setup_webhook":
-        base_url = current_app.config.get("CHANNEX_WEBHOOK_BASE_URL")
+        base_url = runtime().config.get("CHANNEX_WEBHOOK_BASE_URL")
         if not base_url:
             raise ProviderError("webhook_registration_unavailable")
         callback_url = base_url + "/api/channex/webhooks/" + quote(tenant_id, safe="")
@@ -707,14 +759,14 @@ def _run_job(tenant_id, job, connection, client):
             .where(ChannelMapping.tenant_id == tenant_id, ChannelMapping.active.is_(True))
             .limit(1)
         ):
-            return  # Jobs queued before the last mapping paused must not reopen its inventory.
+            return
         availability, restrictions = ari_snapshot(tenant_id, connection, client, job.payload)
         from .publication import stage_ari
 
         stage_ari(client, availability, restrictions)
         if db.session.scalar(select(booking_inventory_hold(tenant_id))):
             raise ProviderError("channel_bookings_pending", retryable=True)
-        if any(row["availability"] > 0 for row in availability):
+        if any((row["availability"] > 0 for row in availability)):
             client.push_availability(availability)
     elif job.kind == "pull_bookings":
         from .importer import import_revision
@@ -773,7 +825,6 @@ def _run_job(tenant_id, job, connection, client):
                         None,
                         utcnow(),
                     )
-                # The receipt and replacement ACK atomically reuse this import's queue slot.
                 job.status = "succeeded"
                 queue_job(
                     tenant_id,
@@ -795,16 +846,16 @@ def _run_job(tenant_id, job, connection, client):
                     except ApiError as error:
                         if error.code != "channel_queue_full":
                             raise
-                        break  # The feed recovers older ACKs from their committed receipts.
-            return receipt, first_review
+                        break
+            return (receipt, first_review)
         else:
             page = job.payload.get("feedPage", 1)
             feed_run = job.payload.get("feedRun", job.id)
             if (
                 type(page) is not int
                 or not 1 <= page <= 2**31 - 1
-                or not isinstance(feed_run, str)
-                or not 1 <= len(feed_run) <= 40
+                or (not isinstance(feed_run, str))
+                or (not 1 <= len(feed_run) <= 40)
             ):
                 raise ProviderError("provider_invalid_response")
             entities = (
@@ -869,15 +920,15 @@ def _run_job(tenant_id, job, connection, client):
 
 
 def schedule_jobs(tenant_id):
-    """Poll feed every minute and publish a daily 366-day baseline in 31-day jobs.
+    """Poll feed every minute and publish a daily 730-day baseline in 31-day jobs.
 
     Bucket keys are durable across worker restarts; tenant locking prevents two
     workers scheduling duplicate work. No provider call happens in this method.
     """
-    with current_app.test_request_context("/api/_channel_schedule", method="POST"):
+    with runtime().request_scope("/api/_channel_schedule", method="POST"):
         try:
             set_context(tenant_id=tenant_id)
-            g.tenant = lock_tenant(tenant_id)
+            runtime().state.tenant = lock_tenant(tenant_id)
             connection = db.session.scalar(
                 select(ChannelConnection).where(
                     ChannelConnection.tenant_id == tenant_id, ChannelConnection.active.is_(True)
@@ -910,8 +961,8 @@ def schedule_jobs(tenant_id):
                     .limit(1)
                 )
             ):
-                today = business_date(g.tenant)
-                first, last = today, today + timedelta(days=366)
+                today = business_date(runtime().state.tenant)
+                first, last = (today, today + timedelta(days=ARI_HORIZON))
                 while first < last:
                     end = min(last, first + timedelta(days=31))
                     try:
@@ -936,8 +987,6 @@ def schedule_jobs(tenant_id):
             db.session.commit()
             return after - before
         except ApiError:
-            # Paused subscription, revoked owner and full queues are already
-            # visible through configuration/job status. Do not spam on each poll.
             db.session.rollback()
             return 0
 
@@ -945,12 +994,12 @@ def schedule_jobs(tenant_id):
 def process_jobs(tenant_id, limit=10, *, schedule=False):
     from .publication import publisher_lock, recover_publications
 
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+    if isinstance(limit, bool) or not isinstance(limit, int) or (not 1 <= limit <= 100):
         raise ValueError("limit must be 1..100")
     with publisher_lock(tenant_id) as acquired:
         if not acquired:
             return 0
-        with current_app.test_request_context("/api/_channel_recover", method="POST"):
+        with runtime().request_scope("/api/_channel_recover", method="POST"):
             recover_publications(tenant_id)
         return _process_jobs(tenant_id, limit, schedule=schedule)
 
@@ -963,25 +1012,25 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
     ARI claims survive a crash; the next owner of the publisher lock recovers
     them after observing the persisted cooldown. Other jobs remain transactional.
     """
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+    if isinstance(limit, bool) or not isinstance(limit, int) or (not 1 <= limit <= 100):
         raise ValueError("limit must be 1..100")
     if schedule:
         schedule_jobs(tenant_id)
     count = 0
     for _ in range(limit):
-        job_id, actor_id, attempts_before = None, None, None
+        job_id, actor_id, attempts_before = (None, None, None)
         job_savepoint = None
-        with current_app.test_request_context("/api/_channel_worker", method="POST"):
+        with runtime().request_scope("/api/_channel_worker", method="POST"):
             try:
                 set_context(tenant_id=tenant_id)
-                g.tenant = lock_tenant(tenant_id)
+                runtime().state.tenant = lock_tenant(tenant_id)
                 connection = db.session.scalar(
                     select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
                 )
                 ari_cooling = (
                     connection
                     and connection.ari_available_at
-                    and connection.ari_available_at > utcnow()
+                    and (connection.ari_available_at > utcnow())
                 )
                 ready = select(ChannelJob).where(
                     ChannelJob.tenant_id == tenant_id,
@@ -1016,7 +1065,7 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                 if job is None:
                     db.session.rollback()
                     break
-                job_id, actor_id, attempts_before = job.id, job.actor_id, job.attempts
+                job_id, actor_id, attempts_before = (job.id, job.actor_id, job.attempts)
                 job_savepoint = db.session.begin_nested()
                 authorize_actor(tenant_id, actor_id, operation=job.kind)
                 if not connection or not connection.active:
@@ -1026,10 +1075,7 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                 )
                 if job.kind == "push_ari" and db.session.scalar(
                     select(ChannelMapping.id)
-                    .where(
-                        ChannelMapping.tenant_id == tenant_id,
-                        ChannelMapping.active.is_(True),
-                    )
+                    .where(ChannelMapping.tenant_id == tenant_id, ChannelMapping.active.is_(True))
                     .limit(1)
                 ):
                     from .publication import publish_ari
@@ -1038,12 +1084,11 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     job, connection = publish_ari(tenant_id, job, connection, client)
                     result = None
                 elif job.kind == "load_bookings":
-                    # A committed claim prevents a crash after the POST from replaying it.
-                    job.status, job.attempts = "processing", job.attempts + 1
+                    job.status, job.attempts = ("processing", job.attempts + 1)
                     job_savepoint = None
                     db.session.commit()
                     set_context(tenant_id=tenant_id)
-                    g.tenant = lock_tenant(tenant_id)
+                    runtime().state.tenant = lock_tenant(tenant_id)
                     authorize_actor(tenant_id, actor_id)
                     connection = db.session.scalar(
                         select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
@@ -1056,17 +1101,16 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     job = db.session.get(ChannelJob, job_id)
                     result = _run_job(tenant_id, job, connection, client)
                 else:
-                    job.status, job.attempts = "processing", job.attempts + 1
+                    job.status, job.attempts = ("processing", job.attempts + 1)
                     try:
                         result = _run_job(tenant_id, job, connection, client)
                     except ApiError as error:
                         if error.code != "channel_queue_full":
                             raise
-                        # Commit imported receipts/queued revisions; resume this page after capacity frees.
                         result = DEFERRED
                 deferred = result is DEFERRED
                 needs_review = (
-                    result is not None and not deferred and result[0].outcome == "needs_review"
+                    result is not None and (not deferred) and (result[0].outcome == "needs_review")
                 )
                 job.status = (
                     "queued" if deferred else "needs_review" if needs_review else "succeeded"
@@ -1083,18 +1127,16 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     job.attempts -= 1
                     job.available_at = utcnow() + timedelta(seconds=15)
                 if job.kind in ARI_KINDS:
-                    connection.ari_available_at = utcnow() + timedelta(seconds=7)
+                    connection.ari_available_at = utcnow() + timedelta(
+                        seconds=runtime().config["CHANNEX_ARI_BATCH_INTERVAL_SECONDS"]
+                    )
                 if needs_review:
                     if result[1]:
                         audit(
                             "channel.sync_error",
                             "channel_job",
                             job.id,
-                            {
-                                "kind": job.kind,
-                                "errorCode": job.error_code,
-                                "status": job.status,
-                            },
+                            {"kind": job.kind, "errorCode": job.error_code, "status": job.status},
                         )
                 elif not deferred:
                     audit("channel.synced", "channel_job", job.id, {"kind": job.kind})
@@ -1107,7 +1149,7 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     job.error_code or "-",
                 )
                 db.session.commit()
-                current_app.logger.info(
+                runtime().logger.info(
                     "Channex job tenant=%s job=%s kind=%s revision=%s status=%s error=%s",
                     *log_details,
                 )
@@ -1118,15 +1160,14 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     and job_savepoint is not None
                     and job_savepoint.is_active
                 ):
-                    # Keep the tenant lock until terminal status or retry is durable.
                     job_savepoint.rollback()
                 else:
                     db.session.rollback()
                 if not job_id:
                     raise
                 set_context(tenant_id=tenant_id)
-                g.tenant = lock_tenant(tenant_id)
-                g.user = db.session.get(User, actor_id)
+                runtime().state.tenant = lock_tenant(tenant_id)
+                runtime().state.user = db.session.get(User, actor_id)
                 failed = db.session.scalar(
                     select(ChannelJob)
                     .where(ChannelJob.tenant_id == tenant_id, ChannelJob.id == job_id)
@@ -1149,12 +1190,11 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     if isinstance(error, (ApiError, ProviderError))
                     else "channel_database_conflict"
                 )
-                # Loading old bookings has no upstream idempotency contract; retries are explicit.
                 retry = (
                     failed.kind != "load_bookings"
                     and isinstance(error, ProviderError)
                     and error.retryable
-                    and failed.attempts < 5
+                    and (failed.attempts < 5)
                 )
                 failed.status = "queued" if retry else "failed"
                 failed.available_at = (
@@ -1168,7 +1208,11 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                         select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
                     )
                     if connection:
-                        delay = 60 if isinstance(error, ProviderError) and error.retryable else 7
+                        delay = (
+                            60
+                            if isinstance(error, ProviderError) and error.retryable
+                            else runtime().config["CHANNEX_ARI_BATCH_INTERVAL_SECONDS"]
+                        )
                         connection.ari_available_at = max(
                             utcnow() if claimed else connection.ari_available_at or utcnow(),
                             utcnow() + timedelta(seconds=delay),
@@ -1191,9 +1235,8 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     error.failure_type or "-" if isinstance(error, ProviderError) else "-",
                 )
                 db.session.commit()
-                current_app.logger.warning(
-                    "Channex job tenant=%s job=%s kind=%s revision=%s status=%s error=%s "
-                    "http_status=%s cause=%s",
+                runtime().logger.warning(
+                    "Channex job tenant=%s job=%s kind=%s revision=%s status=%s error=%s http_status=%s cause=%s",
                     *log_details,
                 )
                 count += 1

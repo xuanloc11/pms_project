@@ -142,7 +142,9 @@ class ChannexChannelTests(DomainTestCase):
         )
         config.start()
         self.addCleanup(config.stop)
-        factory = patch("pms_api.admin.channex_remote.ChannexClient", return_value=self.provider)
+        factory = patch(
+            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
+        )
         self.factory = factory.start()
         self.addCleanup(factory.stop)
 
@@ -468,6 +470,10 @@ class ChannexChannelTests(DomainTestCase):
             self.assertEqual(log.details, {"propertyId": PROPERTY, "environment": "staging"})
 
     def test_update_preserves_unmentioned_settings_and_mapping_rows(self):
+        # Generic descriptor merge behavior; Booking.com occupancy is validated
+        # against discovered products by the workflow contract tests.
+        self.channel["attributes"]["channel"] = "Agoda"
+        self.descriptor["code"] = "Agoda"
         second = deepcopy(self.channel["attributes"]["rate_plans"][0])
         second.update(id=SECOND_MAPPING)
         second["settings"]["occupancy"] = 1
@@ -712,6 +718,9 @@ class ChannexChannelTests(DomainTestCase):
         )
 
     def test_readiness_blocks_activation_and_lifecycle_requires_confirmation(self):
+        # Generic lifecycle. Booking.com additionally requires the local cutover gates.
+        self.channel["attributes"]["channel"] = "Agoda"
+        self.descriptor["code"] = "Agoda"
         revision = self.detail()["revision"]
         self.readiness = [{"id": CHANNEL, "error_code": "private-provider-secret"}]
         response = self.remote(

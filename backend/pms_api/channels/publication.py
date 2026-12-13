@@ -102,7 +102,11 @@ def stage_ari(client, availability, restrictions):
         try:
             verified = (
                 isinstance(actual, dict)
-                and actual.get("stop_sell") is expected["stop_sell"]
+                and all(
+                    type(actual.get(key)) is type(value) and actual[key] == value
+                    for key, value in expected.items()
+                    if key not in {"property_id", "rate_plan_id", "date", "rate"}
+                )
                 and (
                     "rate" not in expected
                     or (
@@ -112,7 +116,7 @@ def stage_ari(client, availability, restrictions):
                     )
                 )
             )
-        except (InvalidOperation, ValueError, TypeError):
+        except InvalidOperation, ValueError, TypeError:
             verified = False
         if not verified:
             raise ProviderError("channel_rate_unverified", retryable=True)
@@ -194,5 +198,18 @@ def publish_ari(tenant_id, job, connection, client):
     # Keep the mutation lock for the final open so a booking cannot overtake it.
     if any(row["availability"] > 0 for row in availability):
         client.push_availability(availability)
+    from .workflow import ari_digest
+
+    # Only a completed publication gets a receipt; published_ranges is a safety
+    # footprint recorded BEFORE I/O and cannot prove that ARI was accepted.
+    job.payload = {
+        **job.payload,
+        "acceptedAri": {
+            "digest": ari_digest(availability, restrictions),
+            "environment": connection.environment,
+            "propertyId": property_id,
+            "revision": connection.inventory_revision,
+        },
+    }
     g.user = db.session.get(User, actor_id)
     return job, connection
