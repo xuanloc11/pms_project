@@ -1,4 +1,4 @@
-"""Tenant-scoped draft, approval and publication transactions; no external IO."""
+"Tenant-scoped draft, approval and publication transactions; no external IO."
 
 from urllib.parse import urlsplit
 
@@ -35,23 +35,14 @@ def not_found():
 
 
 def feature_enabled(tenant_id):
-    from ..core_models import Plan, Subscription
+    from ..subscriptions import effective_features
 
-    features = db.session.scalar(
-        select(Plan.features)
-        .join(
-            Subscription,
-            Subscription.plan_id == Plan.id,
-        )
-        .where(Subscription.tenant_id == tenant_id)
-    )
-    return not isinstance(features, dict) or features.get("AI_MARKETING_PAGES") is not False
+    return effective_features(tenant_id).get("AI_MARKETING_PAGES", False) is True
 
 
 def get_page(tenant_id, page_id, *, lock=False):
     statement = select(MarketingPage).where(
-        MarketingPage.tenant_id == tenant_id,
-        MarketingPage.id == page_id,
+        MarketingPage.tenant_id == tenant_id, MarketingPage.id == page_id
     )
     page = db.session.scalar(statement.with_for_update() if lock else statement)
     if page is None:
@@ -120,7 +111,7 @@ def save_revision(page, document, actor_id, *, source="manual"):
 def create_page(tenant_id, actor_id, hotel_name, data):
     name = text(data.get("name", "Trang giới thiệu"), 160, "Tên trang")
     template_id = data.get("templateId", "hotel")
-    if template_id not in ("hotel", "campaign", "custom"):
+    if template_id not in ("hotel", "campaign", "retreat", "custom"):
         raise ApiError(422, "invalid_template", "Mẫu trang không hợp lệ.")
     site = get_site(tenant_id, hotel_name)
     page = MarketingPage(
@@ -182,17 +173,15 @@ def detail(page):
         **page_summary(page),
         "document": revision.document,
         "contentHash": revision.content_hash,
-        "review": (
-            {
-                "id": current_review.id,
-                "decision": current_review.decision,
-                "artifactId": current_review.artifact_id,
-                "manifestHash": current_review.manifest_hash,
-                "note": current_review.note,
-            }
-            if current_review
-            else None
-        ),
+        "review": {
+            "id": current_review.id,
+            "decision": current_review.decision,
+            "artifactId": current_review.artifact_id,
+            "manifestHash": current_review.manifest_hash,
+            "note": current_review.note,
+        }
+        if current_review
+        else None,
     }
 
 
@@ -270,7 +259,7 @@ def add_review(page, actor_id, data):
     checklist = data.get("checklist", {})
     if not isinstance(checklist, dict) or set(checklist) - set(CHECKLIST):
         raise ApiError(422, "invalid_review", "Danh sách xác nhận không hợp lệ.")
-    if decision == "approved" and not all(checklist.get(key) is True for key in CHECKLIST):
+    if decision == "approved" and (not all((checklist.get(key) is True for key in CHECKLIST))):
         raise ApiError(
             422, "review_incomplete", "Vui lòng xác nhận đầy đủ các mục trước khi duyệt."
         )
@@ -347,11 +336,23 @@ def set_publication(page, release):
     )
     if duplicate:
         raise ApiError(409, "marketing_slug_conflict", "Đường dẫn đã được một trang khác sử dụng.")
-    db.session.execute(
-        delete(MarketingPublication).where(
-            MarketingPublication.tenant_id == page.tenant_id,
-            MarketingPublication.page_id == page.id,
+    # The tenant mutation lock serializes switches between pages. Keep exactly one
+    # current public landing page while retaining immutable releases/history.
+    old_pages = db.session.scalars(
+        select(MarketingPage)
+        .where(
+            MarketingPage.tenant_id == page.tenant_id,
+            MarketingPage.id != page.id,
+            MarketingPage.published_release_id.is_not(None),
         )
+        .with_for_update()
+    ).all()
+    for old in old_pages:
+        old.published_release_id = None
+        old.published_slug = None
+        old.version += 1
+    db.session.execute(
+        delete(MarketingPublication).where(MarketingPublication.tenant_id == page.tenant_id)
     )
     db.session.add(
         MarketingPublication(
@@ -390,7 +391,7 @@ def publish(page, actor_id, data, key):
         not review
         or review.decision != "approved"
         or review.revision_id != page.working_revision_id
-        or review.manifest_hash != data.get("manifestHash")
+        or (review.manifest_hash != data.get("manifestHash"))
     ):
         raise ApiError(
             409, "marketing_approval_required", "Cần duyệt đúng phiên bản trước khi xuất bản."

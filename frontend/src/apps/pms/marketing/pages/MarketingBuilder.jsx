@@ -478,6 +478,37 @@ function Builder({ request, pageId, tenant }) {
                 </select>
               </label>
               <label>
+                Màu chủ đạo
+                <input
+                  type="color"
+                  value={document.brand.accentColor || '#2563eb'}
+                  disabled={busy}
+                  onChange={(e) =>
+                    change({ brand: { ...document.brand, accentColor: e.target.value } })
+                  }
+                />
+              </label>
+              <label>
+                Logo khách sạn
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={busy}
+                  onChange={(e) => editor.uploadLogo(e.target.files?.[0])}
+                />
+              </label>
+              <label>
+                Đường dẫn logo
+                <input
+                  value={document.brand.logoUrl || ''}
+                  disabled={busy}
+                  placeholder="URL ảnh đã tải lên"
+                  onChange={(e) =>
+                    change({ brand: { ...document.brand, logoUrl: e.target.value } })
+                  }
+                />
+              </label>
+              <label>
                 Ngôn ngữ
                 <select
                   value={document.locale}

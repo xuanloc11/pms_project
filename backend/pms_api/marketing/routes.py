@@ -6,6 +6,7 @@ from flask import abort, current_app, g, jsonify, request
 from sqlalchemy import select
 
 from common import ApiError
+from pms_api.ai.settings import effective
 
 from ..extensions import db
 from ..security import payload, require_tenant, set_context
@@ -81,7 +82,7 @@ def templates(tenant_id):
     return jsonify(
         templates=TEMPLATES,
         aiAvailable=ai_available(),
-        dailyLimit=current_app.config.get("MARKETING_AI_DAILY_LIMIT", 20),
+        dailyLimit=effective("marketing")["dailyLimit"],
     )
 
 

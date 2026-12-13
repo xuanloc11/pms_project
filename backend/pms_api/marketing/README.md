@@ -1,154 +1,84 @@
-# Hotel marketing builder
+# AI Landing Page Builder
 
-The module is wired into the PMS app factory, model registry, CLI, React routes,
-sidebar and owner permission map. The UI is at `/id/marketing/pages`; public pages
-are served by Flask at `/p/<siteSlug>/<pageSlug>`. Vite proxies `/p` during development.
+Module dùng kiến trúc modular monolith hiện có: HTTP/RBAC ở `routes.py`, nghiệp vụ
+ở `application.py`, job/provider ở `generation.py`, schema tài liệu ở `documents.py`,
+kiểm tra dữ kiện ở `facts.py`, Jinja/CSS ở `rendering.py` và `templates/`, model và
+installer bổ sung ở `models.py`/`schema.py`.
 
-## Prepare the existing application
+Ba mẫu có thứ tự khối và theme khác nhau: khách sạn, chiến dịch, nghỉ dưỡng. Tám loại
+khối: hero, about, rooms, amenities, gallery, offers, faq, contact. Có thêm/xóa,
+sắp xếp, bật/tắt, nội dung, ảnh tải lên, alt text, theme/màu chủ đạo, logo, SEO,
+CTA điện thoại/email/HTTPS và preview máy tính/điện thoại.
 
-This checkout already references missing modules, including `pms_api.admin`,
-`pms_api.subscriptions`, `pms_api.plan_pricing`, and several PMS frontend pages.
-It also lacks the original Alembic migration directory and
-`frontend/scripts/bundle-manifest.mjs`. Restore the project's matching baseline
-before attempting a full application startup/build. The marketing module does not
-create placeholder implementations for those dependencies.
+## AI và thông tin kinh doanh
 
-Install backend dependencies from `backend/requirements.txt` and frontend
-dependencies with `npm ci`. Pillow is the only new runtime dependency.
+AI gọi OpenAI Responses API từ backend với JSON Schema strict và `store:false`.
+Mô hình chỉ đề xuất tài liệu JSON; không nhận quyền thực thi HTML/JS/CSS hoặc tool.
+Endpoint cố định; hard deadline 25 giây. Cả hàng đợi/giao diện kết thúc chờ sau
+30 giây; kết quả transport chưa rõ không tự retry.
 
-## Configuration
+Hồ sơ thương hiệu là thông tin được chủ khách sạn xác nhận được phép công khai.
+Bộ kiểm tra dữ kiện dùng quy tắc bảo thủ: body/SEO description phải trích nguyên
+văn các đoạn thông tin được xác nhận hoặc nội dung nháp hiện có. Giá/tiện ích/
+ưu đãi mới không có nguồn bị từ chối. Thông tin thiếu được đánh dấu `{{...}}` và
+chặn bước duyệt. Tiêu đề, brand, CTA và ảnh giữ phạm vi an toàn đã cấu hình.
+Điều này hạn chế khả năng viết lại tự do; người dùng vẫn có thể chỉnh thủ công
+và chịu trách nhiệm xác nhận nội dung trước khi duyệt.
 
-Set these **backend** runtime variables, using `backend/.env` only for development:
+AI không tự áp dụng. Apply yêu cầu đúng base revision và không ghi đè bản nháp
+đã thay đổi. Worker không giữ transaction/tenant lock trong lúc gọi provider.
+Thiếu key/model vẫn dùng mẫu và sửa thủ công được.
 
 ```dotenv
 MARKETING_ENABLED=true
-MARKETING_PUBLIC_ORIGIN=https://your-public-origin.example
-MARKETING_AI_API_KEY=
+MARKETING_PUBLIC_ORIGIN=http://localhost:5173
+OPENAI_API_KEY=
 MARKETING_AI_MODEL=
+MARKETING_AI_API_KEY=
 MARKETING_AI_DAILY_LIMIT=20
 ```
 
-Use a model supporting strict structured output through the OpenAI Responses API.
-The adapter uses `POST https://api.openai.com/v1/responses`, `text.format` JSON
-schema, `store: false` and a 6,000 output-token cap. See the official
-[Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
-and [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses).
-No API key or model credential is sent to the browser. Without a key/model,
-manual editing/templates remain available and the UI disables AI generation;
-the backend returns `marketing_ai_unconfigured`, never a fake AI response.
+`MARKETING_AI_API_KEY` có thể để trống để dùng `OPENAI_API_KEY`. Model phải hỗ trợ
+strict Structured Outputs. Chạy worker riêng:
+`python manage.py process-marketing-jobs --watch`. Không có worker thì job hết hạn;
+trang đang công khai và bản nháp đã lưu vẫn được giữ.
 
-The public origin must be HTTPS in production, with no path/query/credentials.
-Route both `/api/*` and `/p/*` to Flask before the SPA fallback in the production
-reverse proxy. Keep full-page CDN caching disabled; publication/status checks run
-before conditional ETag responses.
+## Schema và xuất bản
 
-## Additive database installation
+Sau core migration chạy `python manage.py install-marketing-schema`. Installer
+hiện dùng version **2**; nâng từ v1 thêm unique theo tenant. Nếu v1 có nhiều trang
+công khai/tenant, installer dừng để bạn chọn trang giữ lại, không tự xóa dữ liệu.
+Database dùng FORCE RLS cho bảng riêng; history/artifact/review/release là bất biến.
+Xem `backend/database/local-test/` để tạo schema test mới có đủ core và AI.
 
-This module originally shipped without the core Alembic history and uses an
-explicit, transactional schema extension. The 27/11/2026 source sync restored
-the core history; the marketing installer remains separate from core Alembic.
-After migrating the core PMS schema, from `backend/` run:
+Mỗi khách sạn có một landing page live. Publish trang khác chuyển projection hiện
+hành, giữ lịch sử và làm URL cũ trả 404. Khóa tenant và unique constraint bảo vệ
+điều kiện này. Mỗi lần publish phải trùng revision/artifact/manifest đã duyệt và
+đủ năm mục checklist. Nội dung thiếu/khối trống đang hiển thị bị chặn. Sửa nháp
+không sửa HTML live. Gỡ trang xóa projection, không xóa lịch sử. Restore cũng giữ
+điều kiện một trang live. Khách sạn bị khóa trả 404 trước khi xét ETag.
 
-```console
-python manage.py install-marketing-schema
-```
+Public URL: `/p/{siteSlug}/{pageSlug}`. Reverse proxy cần đưa `/api/*` và `/p/*`
+về Flask trước SPA fallback. Vite local đã proxy cả hai. Preview/draft yêu cầu
+quyền chủ khách sạn; quản trị SaaS không mặc nhiên có quyền khách sạn.
 
-It uses `DATABASE_MIGRATION_URL`, requires existing `tenants`, `users`,
-`tenant_users`, and `audit_logs`, creates only marketing tables, installs
-ENABLE/FORCE RLS and immutable-history triggers, grants the configured runtime
-role access and records version 1 in `marketing_schema_versions`. It refuses an
-unknown/partially created schema; it never stamps Alembic or recreates core data.
-Run it on a development/test database first. No live PostgreSQL migration was
-executed during the original implementation or this source sync. Applying the
-core Alembic history alone does not install the marketing tables.
+Ảnh JPEG/PNG/WebP được xử lý lại, bỏ metadata; review/public nhúng snapshot byte
+đã xử lý. Logo cũng phải là ảnh tải lên trước duyệt. Không dùng SVG/script URL.
+HTML người dùng là văn bản được escape; renderer và CSP chặn thực thi mã.
 
-## AI worker
+## Kiểm thử
 
-Run a separate process with the same database and AI configuration:
+Bộ unit/SQLite có kiểm tra CSRF, quyền/tenant, version, replay, lỗi AI, snapshot,
+thay trang live và asset. Playwright chạy React + Flask thật với SQLite tạm thời
+và provider giả lập; kiểm tra các mẫu trên hai tenant và 375/768/1366 px.
+Các test này không phải bằng chứng RLS/concurrency PostgreSQL hay chất lượng
+model thật. Bộ 20 mô tả đánh giá ba lượt nằm trong `testing/evaluation/` và chưa
+được coi là nghiệm thu API thật.
 
-```console
-python manage.py process-marketing-jobs --watch
-```
+## Quyền tính năng chung
 
-Use `--tenant <id>` or `--limit 10` for bounded runs. Jobs are persisted before the
-HTTP response. The worker claims a lease, commits, then calls the provider without
-holding database locks. It checks the owner's active membership and subscription
-again before calling. Expired running leases and uncertain transport outcomes
-become `unknown`; there is no automatic paid retry. The rolling 24-hour limit is
-per hotel, with at most two queued/running jobs. Completed proposals require an
-explicit Apply and reject a changed base revision. Published pages never depend
-on the worker being available.
-
-## Review and publication
-
-Saving creates an immutable revision. Preparing review creates a deterministic
-HTML artifact. Approval binds that exact artifact/revision/manifest hash and all
-five human checks. Publish locks the tenant/page, validates the version, current
-approval, slug and idempotency key, then atomically switches a public projection.
-New drafts do not modify live HTML. Restore uses a saved approved artifact.
-Unpublish removes the projection; a suspended tenant returns 404 even with an old
-ETag. Global SaaS administration alone does not grant hotel access.
-
-The existing `require_tenant` entitlement policy is retained, including for
-unpublish. The design's proposed exception allowing unpublish after subscription
-expiry is not silently added to the missing subscription module. A future
-permission-grant/editor role and independent reviewer are also outside this owner
-workflow. The new frontend feature code is `AI_MARKETING_PAGES`; register its
-mapping in the restored subscription/feature catalogue if that catalogue uses an
-explicit action allowlist.
-
-## Images
-
-Owners can upload JPEG/PNG/WebP up to 700 KB and 12 megapixels. The server decodes,
-resizes and re-encodes them as JPEG without source metadata; SVG is not accepted.
-MVP stores up to 50 unique images per tenant in the database. Draft image endpoints
-require owner authorization. Review/public artifacts embed the exact processed
-bytes, so there is no public draft-asset URL and replacing an original photo
-cannot change an approved artifact. Displayed uploaded images total at most 2 MB
-per page. External image URLs can be previewed via the document API but must be
-replaced by uploads before review. This bounded DB storage can later move to
-immutable object storage without changing the page workflow.
-
-## Focused verification
-
-From the repository root, with backend dependencies installed:
-
-```console
-python -m unittest discover -s backend/pms_api/marketing/tests -v
-```
-
-From `frontend/`:
-
-```console
-node --test --test-isolation=none src/apps/pms/marketing/api.test.js src/apps/pms/marketing/pages/MarketingBuilder.test.js
-npx oxlint src/apps/pms/marketing
-```
-
-Backend tests exercise the real HTTP/security and marketing handlers against an
-isolated SQLite database. Missing pricing/IP/entitlement adapters are explicit test
-fixtures; PostgreSQL GUCs are replaced for SQLite. These are not a verification of
-PostgreSQL RLS, row-lock concurrency, the production migration or subscription
-rules. Verify those against a dedicated PostgreSQL test instance after restoring
-the core schema. Frontend tests mount the actual builder in JSDOM, exercise
-review/approval/publication and switch tenants while a previous request is pending.
-No real AI request or production publication was made.
-
-Historical verification on 15/11/2026: 22 marketing backend tests and 7 frontend tests passed;
-Ruff, module Oxlint and a production library build of all three marketing screens
-passed. The existing configuration suite passed 10 of 11 tests; its CLI startup
-test is blocked by the missing `pms_api.admin` baseline. Full application import
-also stops there. `npm run build` stops at the already missing
-`frontend/scripts/bundle-manifest.mjs`. PostgreSQL migration/RLS and real AI calls
-remain unverified. Dependency installation was confined to workspace caches.
-
-Update on 27/11/2026: the source sync restored the missing core modules and build
-script. The combined application now imports in isolated checks, and the full
-frontend build passes. See the [current verification scope and remaining
-limits](../../../docs/sync/SOURCE_SYNC_2026-11-27.md); live PostgreSQL/provider
-verification is still pending.
-
-Rollback: turn off `MARKETING_ENABLED` to stop management mutations and AI worker
-processing. Existing public projections continue to be served; gỡ trang/unpublish
-requires the management flag on. Stop the worker before rolling back application
-code. Keep marketing tables, artifacts and schema ledger; do not drop stored
-history to roll back an application release.
+Core migration `0048_ai_marketing_feature` bổ sung mã `AI_MARKETING_PAGES` vào
+CHECK của feature controls/tenant overrides. Builder dùng resolver chung theo
+tenant: global disable thắng, override còn hạn có hiệu lực, thuê bao bị chặn
+không ghi được. Khi plan cũ chưa có flag, PRO được bật và FREE/custom bị tắt;
+flag explicit của operator được giữ. Owner vẫn phải qua toàn bộ RBAC/CSRF.

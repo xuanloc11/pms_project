@@ -12,6 +12,7 @@ export const SECTION_NAMES = {
   rooms: 'Hạng phòng',
   amenities: 'Tiện ích',
   gallery: 'Thư viện ảnh',
+  offers: 'Ưu đãi',
   faq: 'Câu hỏi thường gặp',
   contact: 'Liên hệ',
 }

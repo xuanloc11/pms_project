@@ -11,10 +11,10 @@
   {% if canonical %}<link rel="canonical" href="{{ canonical }}"><meta property="og:url" content="{{ canonical }}">{% endif %}
   <style>{{ css | safe }}</style>
 </head>
-<body class="theme-{{ page.brand.theme }}">
+<body class="theme-{{ page.brand.theme }}"{% if page.brand.accentColor %} style="--page-accent: {{ page.brand.accentColor }}; --page-on-accent: {{ page.brand.contrastColor }}"{% endif %}>
   <a class="skip" href="#main">{{ 'Đến nội dung chính' if page.locale == 'vi' else 'Skip to content' }}</a>
   <header class="header wrap">
-    <a class="brand" href="#main">{{ page.brand.name }}</a>
+    <a class="brand" href="#main">{% if page.brand.logoUrl %}<img class="brand-logo" src="{{ page.brand.logoUrl }}" alt="{{ page.brand.name }}">{% endif %}{{ page.brand.name }}</a>
     <nav aria-label="{{ 'Điều hướng trang' if page.locale == 'vi' else 'Page navigation' }}">
       {% for section in page.sections if section.visible and section.type != 'hero' %}<a href="#{{ section.id }}">{{ section.heading }}</a>{% endfor %}
     </nav>

@@ -181,6 +181,7 @@ class MarketingPublication(PageRow, db.Model):
     html = db.Column(db.Text, nullable=False)
     etag = db.Column(db.String(64), nullable=False)
     __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_marketing_publication_tenant"),
         UniqueConstraint("tenant_id", "page_id"),
         UniqueConstraint("site_slug", "page_slug"),
         ForeignKeyConstraint(

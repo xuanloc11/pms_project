@@ -48,9 +48,12 @@ def install_schema(engine, runtime_role):
             text("""CREATE TABLE IF NOT EXISTS marketing_schema_versions (
             version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())""")
         )
+        role = connection.dialect.identifier_preparer.quote(runtime_role)
+        # Default privileges on the migration role may otherwise grant runtime DML.
+        connection.execute(text(f"REVOKE ALL ON marketing_schema_versions FROM {role}"))
         version = connection.scalar(text("SELECT max(version) FROM marketing_schema_versions"))
         if version is not None:
-            if version != 1 or existing != set(TABLE_NAMES):
+            if version not in (1, 2) or existing != set(TABLE_NAMES):
                 raise ValueError(
                     "Marketing schema version or table set does not match this application."
                 )
@@ -59,6 +62,24 @@ def install_schema(engine, runtime_role):
                     column["name"] for column in inspector.get_columns(name)
                 }:
                     raise ValueError("Marketing schema columns do not match this application.")
+            if version == 1:
+                if connection.scalar(
+                    text(
+                        "SELECT EXISTS(SELECT 1 FROM marketing_publications GROUP BY tenant_id HAVING count(*) > 1)"
+                    )
+                ):
+                    raise ValueError(
+                        "Multiple public pages exist for a tenant; choose the retained landing page before upgrading."
+                    )
+                connection.execute(
+                    text(
+                        "ALTER TABLE marketing_publications ADD CONSTRAINT uq_marketing_publication_tenant UNIQUE (tenant_id)"
+                    )
+                )
+                connection.execute(
+                    text("INSERT INTO marketing_schema_versions(version) VALUES (2)")
+                )
+                return True
             return False
         db.metadata.create_all(
             connection, tables=[db.metadata.tables[name] for name in TABLE_NAMES]
@@ -102,5 +123,5 @@ def install_schema(engine, runtime_role):
                     ON {table} FOR EACH ROW EXECUTE FUNCTION marketing_reject_mutation()""")
                 )
         connection.execute(text("REVOKE ALL ON marketing_schema_versions FROM PUBLIC"))
-        connection.execute(text("INSERT INTO marketing_schema_versions(version) VALUES (1)"))
+        connection.execute(text("INSERT INTO marketing_schema_versions(version) VALUES (2)"))
     return True

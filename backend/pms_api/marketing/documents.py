@@ -8,12 +8,18 @@ from urllib.parse import urlsplit
 
 from common import ApiError
 
-SECTION_TYPES = ("hero", "about", "rooms", "amenities", "gallery", "faq", "contact")
+SECTION_TYPES = ("hero", "about", "rooms", "amenities", "gallery", "offers", "faq", "contact")
 THEMES = ("calm-blue", "forest", "sand")
 CHECKLIST = ("facts", "cta", "assets", "responsive", "seo")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 ASSET_URL = re.compile(r"/api/tenants/([A-Za-z0-9_-]{1,40})/marketing/assets/([a-f0-9-]{36})\Z")
 TEMPLATES = (
+    {
+        "id": "retreat",
+        "version": 1,
+        "name": "Kỳ nghỉ thư giãn",
+        "prompt": "Tạo trang nghỉ dưỡng với nội dung và tiện ích đã được xác nhận. Không tự tạo ưu đãi hoặc giá. Đánh dấu thông tin còn thiếu.",
+    },
     {
         "id": "hotel",
         "version": 1,
@@ -97,7 +103,16 @@ def validate_document(document):
     if not SLUG.fullmatch(slug):
         invalid("Slug chỉ gồm chữ thường, số và dấu gạch ngang.")
     fields(document["seo"], ("title", "description"), "SEO")
-    fields(document["brand"], ("name", "theme"), "thương hiệu")
+    brand = document["brand"]
+    if (
+        not isinstance(brand, dict)
+        or not {"name", "theme"} <= set(brand)
+        or set(brand) - {"name", "theme", "logoUrl", "accentColor"}
+    ):
+        invalid("Cấu trúc thương hiệu không hợp lệ.")
+    accent = brand.get("accentColor", "")
+    if not isinstance(accent, str) or accent and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+        invalid("Màu chủ đạo cần là mã hex 6 chữ số.")
     fields(document["cta"], ("label", "url"), "nút hành động")
     result = copy.deepcopy(document)
     result["slug"] = slug
@@ -105,6 +120,8 @@ def validate_document(document):
         "title": text(document["seo"]["title"], 100, "Tiêu đề SEO"),
         "description": text(document["seo"]["description"], 320, "Mô tả SEO", required=False),
     }
+    result["brand"]["logoUrl"] = safe_url(brand.get("logoUrl", ""), image=True, optional=True)
+    result["brand"]["accentColor"] = brand.get("accentColor", "")
     result["brand"]["name"] = text(document["brand"]["name"], 160, "Tên khách sạn")
     if document["brand"]["theme"] not in THEMES:
         invalid("Phong cách không được hỗ trợ.")
@@ -151,7 +168,11 @@ def publish_errors(document):
         errors.append("Bổ sung đường dẫn cho nút hành động chính.")
     if not document["seo"]["description"]:
         errors.append("Bổ sung mô tả SEO.")
+    if document["brand"].get("logoUrl") and not ASSET_URL.fullmatch(document["brand"]["logoUrl"]):
+        errors.append("Tải logo lên để cố định trong bản xuất bản.")
     for section in document["sections"]:
+        if section["visible"] and not section["body"] and not section["imageUrl"]:
+            errors.append(f"Bổ sung nội dung hoặc ẩn khối {section['heading']} trước khi duyệt.")
         if (
             section["visible"]
             and section["imageUrl"]
@@ -184,17 +205,26 @@ def initial_document(hotel_name, template_id="hotel"):
         "rooms": "Hạng phòng",
         "amenities": "Tiện ích",
         "gallery": "Không gian khách sạn",
+        "offers": "Ưu đãi đã xác nhận",
         "faq": "Thông tin trước kỳ lưu trú",
         "contact": "Liên hệ đặt phòng",
     }
-    kinds = SECTION_TYPES if template_id != "campaign" else ("hero", "about", "rooms", "contact")
+    layouts = {
+        "hotel": SECTION_TYPES,
+        "campaign": ("hero", "offers", "about", "contact"),
+        "retreat": ("hero", "gallery", "about", "amenities", "rooms", "offers", "faq", "contact"),
+    }
+    kinds = layouts.get(template_id, SECTION_TYPES)
     return validate_document(
         {
             "schemaVersion": 1,
             "locale": "vi",
             "slug": "gioi-thieu",
             "seo": {"title": f"{hotel_name[:80]} — Giới thiệu", "description": ""},
-            "brand": {"name": hotel_name, "theme": "calm-blue"},
+            "brand": {
+                "name": hotel_name,
+                "theme": {"retreat": "forest", "campaign": "sand"}.get(template_id, "calm-blue"),
+            },
             "cta": {"label": "Liên hệ đặt phòng", "url": ""},
             "sections": [
                 {
@@ -232,7 +262,14 @@ def ai_schema():
             "locale": {"type": "string", "enum": ["vi", "en"]},
             "slug": string,
             "seo": obj({"title": string, "description": string}),
-            "brand": obj({"name": string, "theme": {"type": "string", "enum": list(THEMES)}}),
+            "brand": obj(
+                {
+                    "name": string,
+                    "theme": {"type": "string", "enum": list(THEMES)},
+                    "logoUrl": string,
+                    "accentColor": string,
+                }
+            ),
             "cta": obj({"label": string, "url": string}),
             "sections": {
                 "type": "array",
