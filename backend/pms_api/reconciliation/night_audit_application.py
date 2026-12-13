@@ -24,7 +24,7 @@ def handle_close_night_audit(tenant_id):
         raise ApiError(422, "invalid_audit", "Yêu cầu chốt ngày có trường không hợp lệ.")
     key, fingerprint, replay = begin(tenant_id, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     reason = string_value(data.get("reason"), "Lý do/xác nhận kiểm tra", 1000, required=True)
     preview = night_audit_preview(tenant_id, data.get("date"))
     token = data.get("previewToken")
@@ -33,7 +33,7 @@ def handle_close_night_audit(tenant_id):
     if (
         not isinstance(token, str)
         or not token.isascii()
-        or not hmac.compare_digest(token, preview["previewToken"])
+        or (not hmac.compare_digest(token, preview["previewToken"]))
     ):
         raise ApiError(
             409, "preview_changed", "Dữ liệu đã đổi; tải lại bản xem trước trước khi chốt."

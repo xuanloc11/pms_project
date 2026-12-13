@@ -20,7 +20,7 @@ class DayReconciliationTests(DomainTestCase):
     def setUp(self):
         super().setUp()
         self.clock = patch(
-            "pms_api.reconciliation.routes.utcnow",
+            "pms_api.reconciliation.application.utcnow",
             return_value=datetime(2026, 10, 18, 3, tzinfo=UTC),
         )
         self.clock.start()

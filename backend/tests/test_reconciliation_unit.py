@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from pms_api.reconciliation.routes import confirmation_json
+from pms_api.reconciliation.application import confirmation_json
 from pms_api.reconciliation.service import day_window, preview_token
 from pms_api.security import ApiError
 

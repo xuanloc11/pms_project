@@ -8,8 +8,9 @@ from zoneinfo import ZoneInfo
 from flask import g
 from sqlalchemy import func, select
 
+from pms_api.bookings.application import decimal_text, iso
+
 from ..bookings.models import Charge, Reservation, ReservationNight
-from ..bookings.routes import decimal_text, iso
 from ..core_models import utcnow
 from ..extensions import db
 from ..finance.models import PosInvoice
@@ -152,7 +153,7 @@ def night_audit_preview(tenant_id, value):
     timezone = g.tenant.settings.get("timezone", "Asia/Ho_Chi_Minh")
     try:
         day = date.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_dates", "Chọn ngày chốt hợp lệ.") from None
     today = utcnow().astimezone(ZoneInfo(timezone)).date()
     if day >= today:
