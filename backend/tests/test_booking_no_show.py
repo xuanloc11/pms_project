@@ -126,7 +126,7 @@ class BookingNoShowTests(DomainTestCase):
         result = self.request("patch", "/settings", json={"timezone": "Pacific/Honolulu"})
         self.assertEqual(result.status_code, 200, result.json)
         instant = datetime(2026, 11, 15, 1, tzinfo=timezone.utc)
-        with patch("pms_api.bookings.routes.datetime") as clock:
+        with patch("pms_api.bookings.application.datetime") as clock:
             clock.now.side_effect = lambda zone: instant.astimezone(zone)
             rejected = self.no_show(row)
             self.assertEqual(rejected.status_code, 409, rejected.json)

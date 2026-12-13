@@ -80,21 +80,42 @@ def change_preview(row, data):
             "room_count_frozen",
             "Giữ số phòng của lưu trú; chuyển từng phòng bằng cách chọn phòng thay thế.",
         )
-    if end == today and numbers != sorted(room.room_number for room in old):
+    if end == today and numbers != sorted((room.room_number for room in old)):
         raise ApiError(422, "invalid_stay_change", "Trả sớm hôm nay giữ nguyên phòng đang ở.")
     rooms = lock_rooms(row.tenant_id, sorted(set(numbers) | {room.room_number for room in old}))
     selected = [room for room in rooms if room.number in numbers]
     if any(
-        room.number not in {r.room_number for r in old} and room.condition != "clean"
-        for room in selected
+        (
+            room.number not in {r.room_number for r in old} and room.condition != "clean"
+            for room in selected
+        )
     ):
         raise ApiError(409, "room_not_ready", "Phòng chuyển đến phải sạch.")
     booking = reservation_json(row)
     check_guest_capacity(row.tenant_id, selected, booking["guests"])
+    linked = db.session.scalar(
+        select(ChannelBooking.id).where(
+            ChannelBooking.tenant_id == row.tenant_id, ChannelBooking.reservation_id == row.id
+        )
+    )
+    rate_plan_ids = (
+        {}
+        if linked
+        else {
+            key: value["id"]
+            for key, value in (row.pricing_snapshot or {}).get("hotelRatePlans", {}).items()
+        }
+    )
     if end > effective:
         check_overlaps(row.tenant_id, selected, effective, end, row.id)
-        # The platform validates active rooms, blocks and stop-sell before pricing.
-        quote = quote_stay(row.tenant_id, numbers, effective, end, currency=row.base_currency)
+        quote = quote_stay(
+            row.tenant_id,
+            numbers,
+            effective,
+            end,
+            currency=row.base_currency,
+            rate_plan_ids=rate_plan_ids,
+        )
         quoted = {(item["room"], item["date"]): item for item in quote["nightlyRates"]}
     else:
         quoted = {}
@@ -102,14 +123,13 @@ def change_preview(row, data):
     old_nights = {(night.room_id, night.date): night for night in existing}
     remaining = sorted(selected, key=lambda room: room.number)
     pairs = []
-    # Retain each room first, then same-type moves, before matching an upgrade.
     for previous in sorted(old, key=lambda room: room.room_number):
         target = next((r for r in remaining if r.id == previous.room_id), None)
         if target:
             pairs.append((previous, target))
             remaining.remove(target)
     for previous in sorted(old, key=lambda room: room.room_number):
-        if any(before.id == previous.id for before, _ in pairs):
+        if any((before.id == previous.id for before, _ in pairs)):
             continue
         target = next(
             (r for r in remaining if r.room_type_id == previous.room_type_id), remaining[0]
@@ -143,11 +163,16 @@ def change_preview(row, data):
             )
             day += timedelta(days=1)
     if row.check_out < effective:
-        old_numbers = sorted(room.room_number for room in old)
+        old_numbers = sorted((room.room_number for room in old))
         old_physical = [room for room in rooms if room.number in old_numbers]
         check_overlaps(row.tenant_id, old_physical, row.check_out, effective, row.id)
         overdue = quote_stay(
-            row.tenant_id, old_numbers, row.check_out, effective, currency=row.base_currency
+            row.tenant_id,
+            old_numbers,
+            row.check_out,
+            effective,
+            currency=row.base_currency,
+            rate_plan_ids=rate_plan_ids,
         )
         for item in overdue["nightlyRates"]:
             price = rounded(Decimal(item["price"]) / row.exchange_rate)
@@ -167,12 +192,6 @@ def change_preview(row, data):
         (Decimal(n["price"]) for n in nightly), Decimal(0)
     )
     total = old_total - room_before + room_after
-    linked = db.session.scalar(
-        select(ChannelBooking.id).where(
-            ChannelBooking.tenant_id == row.tenant_id,
-            ChannelBooking.reservation_id == row.id,
-        )
-    )
     result = {
         "bookingId": row.id,
         "expectedVersion": row.version,
@@ -180,7 +199,7 @@ def change_preview(row, data):
         "previousCheckOut": iso(row.check_out),
         "checkOut": iso(end),
         "rooms": numbers,
-        "previousRooms": sorted(r.room_number for r in old),
+        "previousRooms": sorted((r.room_number for r in old)),
         "nightlyRates": nightly,
         "total": decimal_text(total),
         "previousTotal": decimal_text(old_total),
@@ -194,7 +213,7 @@ def change_preview(row, data):
         "checkoutNow": end == today,
         "otaLinked": bool(linked),
     }
-    return {**result, "previewToken": preview_token(result)}, old, rooms
+    return ({**result, "previewToken": preview_token(result)}, old, rooms)
 
 
 def handle_preview_stay_change(tenant_id, reservation_id):
@@ -214,7 +233,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
     if (
         not isinstance(supplied, str)
         or not supplied.isascii()
-        or not hmac.compare_digest(supplied, preview["previewToken"])
+        or (not hmac.compare_digest(supplied, preview["previewToken"]))
     ):
         raise ApiError(409, "preview_changed", "Dữ liệu/giá đã đổi; tải lại bản xem trước.")
     if Decimal(preview["refundRequired"]) > 0:
@@ -241,7 +260,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
     lock_inventory(
         tenant_id,
         sorted({room.room_type_id for room in rooms}),
-        min(r.check_in for r in old),
+        min((r.check_in for r in old)),
         max(row.check_out, end),
     )
     inventory(tenant_id, old, row.check_in, row.check_out, -1)
@@ -254,8 +273,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
     )
     db.session.execute(
         delete(ReservationRoom).where(
-            ReservationRoom.tenant_id == tenant_id,
-            ReservationRoom.reservation_id == row.id,
+            ReservationRoom.tenant_id == tenant_id, ReservationRoom.reservation_id == row.id
         )
     )
     selected = [room for room in rooms if room.number in preview["rooms"]]
@@ -304,7 +322,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
     row.check_out = end
     row.version += 1
     if preview["checkoutNow"]:
-        row.status, row.checked_out_at = "CHECKED_OUT", utcnow()
+        row.status, row.checked_out_at = ("CHECKED_OUT", utcnow())
     row.base_amount = sum(
         (night.base_amount for night in rows_for(ReservationNight, tenant_id, row.id)), Decimal(0)
     )

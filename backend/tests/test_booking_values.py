@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from flask import Flask, g
 
-from pms_api.bookings.routes import AddChargeView, money_value, stay_dates
+from pms_api.bookings.application import money_value, stay_dates
+from pms_api.bookings.routes import AddChargeView
 from pms_api.security import ApiError
 
 
@@ -44,28 +45,30 @@ class ChargeInputSecurityTests(unittest.TestCase):
         self.app = Flask(__name__)
         stack = self.enterContext(ExitStack())
         row = SimpleNamespace(id="booking", tenant_id="hotel", status="CONFIRMED", currency="VND")
-        stack.enter_context(patch("pms_api.bookings.routes.find_reservation", return_value=row))
+        stack.enter_context(
+            patch("pms_api.bookings.application.find_reservation", return_value=row)
+        )
         stack.enter_context(
             patch(
-                "pms_api.bookings.routes.begin_money",
+                "pms_api.bookings.application.begin_money",
                 return_value=(None, None, None),
             )
         )
         stack.enter_context(
             patch(
-                "pms_api.bookings.routes.totals",
+                "pms_api.bookings.application.totals",
                 return_value=(Decimal(100), Decimal(0), Decimal(100)),
             )
         )
-        stack.enter_context(patch("pms_api.bookings.routes.snapshot_money", return_value={}))
-        stack.enter_context(patch("pms_api.bookings.routes.audit"))
+        stack.enter_context(patch("pms_api.bookings.application.snapshot_money", return_value={}))
+        stack.enter_context(patch("pms_api.bookings.application.audit"))
         stack.enter_context(
             patch(
-                "pms_api.bookings.routes.finish_money",
+                "pms_api.bookings.application.finish_money",
                 return_value=({"saved": True}, 201),
             )
         )
-        self.database = stack.enter_context(patch("pms_api.bookings.routes.db"))
+        self.database = stack.enter_context(patch("pms_api.bookings.application.db"))
 
     def dispatch(self, body):
         with self.app.test_request_context(json=body, method="POST"):

@@ -30,8 +30,6 @@ from ..extensions import db
 from ..pricing.engine import money_json, redeem_voucher, rounded, snapshot_money
 from ..security import ApiError, audit
 from ..validation import phone_value
-from .domain import ACTIVE as ACTIVE
-from .domain import MONEY_LIMIT as MONEY_LIMIT
 from .domain import commission_snapshot as commission_snapshot
 from .domain import decimal_text as decimal_text
 from .domain import iso as iso
@@ -54,6 +52,8 @@ from .models import (
 from .room_stays import inventory_adjustments, room_stays
 
 PREFIX = "/api/tenants/<tenant_id>"
+ACTIVE = {"CONFIRMED", "IN_HOUSE"}
+MONEY_LIMIT = Decimal("999999999999999.9999")
 
 
 def guest_json(row):
@@ -74,7 +74,11 @@ def find_reservation(tenant_id, reservation_id, *, locked=False):
 
 def require_booking_version(row, data):
     version = data.get("expectedVersion")
-    if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= 2147483647:
+    if (
+        isinstance(version, bool)
+        or not isinstance(version, int)
+        or (not 1 <= version <= 2147483647)
+    ):
         raise ApiError(
             422, "version_required", "Cần phiên bản đặt phòng đã tải trước khi chỉnh sửa."
         )
@@ -379,7 +383,7 @@ def resolve_guests(tenant_id, data, current=None):
     )
     if "guests" not in data:
         existing = [] if current is None else rows_for(ReservationGuest, tenant_id, current.id)
-        if existing and "guest" not in data and "phone" not in data:
+        if existing and "guest" not in data and ("phone" not in data):
             return [
                 db.session.get(Guest, link.guest_id)
                 for link in sorted(existing, key=lambda link: not link.is_primary)
@@ -395,7 +399,7 @@ def resolve_guests(tenant_id, data, current=None):
                 data.get("phone", current.guest_phone if current else ""), "Điện thoại", 40
             )
         )
-        if current and name == current.guest_name and phone == current.guest_phone and existing:
+        if current and name == current.guest_name and (phone == current.guest_phone) and existing:
             return [
                 db.session.get(Guest, link.guest_id)
                 for link in sorted(existing, key=lambda link: not link.is_primary)
@@ -442,10 +446,11 @@ def resolve_guests(tenant_id, data, current=None):
                 if key in value
             }
             if profile:
-                # Attaching a shared profile is link-only; its editing form belongs to an existing stay.
                 if row.id not in linked_ids and any(
-                    value != getattr(row, {"identityNumber": "identity_number"}.get(key, key))
-                    for key, value in profile.items()
+                    (
+                        value != getattr(row, {"identityNumber": "identity_number"}.get(key, key))
+                        for key, value in profile.items()
+                    )
                 ):
                     raise ApiError(
                         409,
@@ -519,7 +524,7 @@ def set_booking_guests(row, guests):
                 is_primary=index == 0,
             )
         )
-    row.guest_name, row.guest_phone = guests[0].name, guests[0].phone
+    row.guest_name, row.guest_phone = (guests[0].name, guests[0].phone)
 
 
 def add_stay(row, rooms, quote):
@@ -569,8 +574,105 @@ def check_guest_capacity(tenant_id, rooms, guests):
             )
         ).scalars()
     }
-    if len(guests) > sum(types[room.room_type_id] for room in rooms):
+    if len(guests) > sum((types[room.room_type_id] for room in rooms)):
         raise ApiError(422, "guest_capacity", "Số khách vượt sức chứa của các phòng đã chọn.")
+
+
+def begin_write(
+    tenant_id, data, *, required=True, record_model=IdempotencyRecord, legacy_money=False
+):
+    """Serialize an intent and replay its committed result in this transaction."""
+    key = runtime().request.headers.get("Idempotency-Key", "")
+    if not key and (not required) and ("Idempotency-Key" not in runtime().request.headers):
+        return (None, None, None)
+    if not 8 <= len(key) <= 128 or any((ord(char) < 33 or ord(char) > 126 for char in key)):
+        raise ApiError(
+            422, "idempotency_required", "Thao tác ghi cần Idempotency-Key ổn định (8–128 ký tự)."
+        )
+    try:
+        identity = {"path": runtime().request.path, "actor": runtime().state.user.id, "body": data}
+
+        def digest(value):
+            return hashlib.sha256(
+                json.dumps(
+                    value,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode()
+            ).hexdigest()
+
+        fingerprint = digest({**identity, "method": runtime().request.method})
+        legacy_fingerprint = digest(identity) if legacy_money else None
+    except TypeError, ValueError:
+        raise ApiError(422, "invalid_amount", "Nội dung có giá trị số không hợp lệ.") from None
+    db.session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+        {"key": f"{tenant_id}:money:{key}"},
+    )
+    existing = db.session.execute(
+        select(record_model).where(record_model.tenant_id == tenant_id, record_model.key == key)
+    ).scalar_one_or_none()
+    if existing:
+        if existing.fingerprint not in {fingerprint, legacy_fingerprint}:
+            raise ApiError(409, "idempotency_conflict", "Mã thao tác đã dùng cho nội dung khác.")
+        return (key, fingerprint, existing.response)
+    return (key, fingerprint, None)
+
+
+def finish_write(
+    tenant_id, key, fingerprint, response, *, status=200, record_model=IdempotencyRecord
+):
+    if key is not None:
+        db.session.add(
+            record_model(tenant_id=tenant_id, key=key, fingerprint=fingerprint, response=response)
+        )
+        db.session.flush()
+    return (response, status)
+
+
+def begin_money(row, data, *, record_model=IdempotencyRecord):
+    return begin_write(row.tenant_id, data, record_model=record_model, legacy_money=True)
+
+
+def finish_money(row, key, fingerprint):
+    db.session.flush()
+    return finish_write(row.tenant_id, key, fingerprint, reservation_json(row), status=201)
+
+
+def refund_snapshot(payment, amount):
+    result = snapshot_money(payment.tenant_id, payment.currency, amount, payment)
+    refunded, base_refunded = db.session.execute(
+        select(
+            func.coalesce(func.sum(Refund.amount), 0),
+            func.coalesce(func.sum(Refund.base_amount), 0),
+        ).where(Refund.tenant_id == payment.tenant_id, Refund.payment_id == payment.id)
+    ).one()
+    remaining_base = max(payment.base_amount - Decimal(base_refunded), Decimal(0))
+    if amount == payment.amount - Decimal(refunded):
+        result["base_amount"] = remaining_base
+    else:
+        cumulative_base = rounded((Decimal(refunded) + amount) * payment.exchange_rate)
+        result["base_amount"] = min(
+            max(cumulative_base - Decimal(base_refunded), Decimal(0)), remaining_base
+        )
+    return result
+
+
+def financial_open(row):
+    if row.status not in ACTIVE | {"NO_SHOW"}:
+        raise ApiError(
+            409, "stay_closed", "Đặt phòng đã đóng, không thể thêm chi phí hoặc thu tiền."
+        )
+
+
+def __getattr__(name):
+    if name in {"URL", "booking"}:
+        from importlib import import_module
+
+        return getattr(import_module(".urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def handle_list_reservations(tenant_id):
@@ -585,7 +687,7 @@ def handle_create_reservation(tenant_id):
     data = runtime().payload()
     key, fingerprint, replay = begin_write(tenant_id, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     if data.get("status", "CONFIRMED") != "CONFIRMED":
         raise ApiError(422, "invalid_status", "Đặt phòng mới bắt đầu ở trạng thái đã xác nhận.")
     start, end = stay_dates(data.get("checkIn"), data.get("checkOut"))
@@ -593,8 +695,6 @@ def handle_create_reservation(tenant_id):
 
     ensure_open_day(tenant_id, start)
     numbers = room_numbers(data)
-    # Serialize the first booking with currency configuration changes, without
-    # serializing bookings in independent rooms with each other.
     runtime().state.tenant = db.session.scalar(
         select(Tenant)
         .where(Tenant.id == tenant_id)
@@ -611,9 +711,10 @@ def handle_create_reservation(tenant_id):
         numbers,
         start,
         end,
-        currency=data.get("currency", "VND"),
+        currency=data.get("currency"),
         voucher_code=data.get("voucherCode"),
         redeem=True,
+        rate_plan_ids=data.get("ratePlanIds"),
     )
     guests = resolve_guests(tenant_id, data)
     check_guest_capacity(tenant_id, rooms, guests)
@@ -677,13 +778,21 @@ def handle_edit_reservation(tenant_id, reservation_id):
     if "status" in data and data["status"] != row.status:
         raise ApiError(422, "invalid_status", "Dùng thao tác nhận/trả/hủy phòng để đổi trạng thái.")
     old_rooms = rows_for(ReservationRoom, tenant_id, row.id)
-    old_start, old_end = row.check_in, row.check_out
+    old_start, old_end = (row.check_in, row.check_out)
     numbers = room_numbers(data, [room.room_number for room in old_rooms])
     start, end = stay_dates(data.get("checkIn", row.check_in), data.get("checkOut", row.check_out))
     changed = (
-        numbers != sorted(room.room_number for room in old_rooms)
+        numbers != sorted((room.room_number for room in old_rooms))
         or start != row.check_in
         or end != row.check_out
+        or (
+            "ratePlanIds" in data
+            and data["ratePlanIds"]
+            != {
+                key: value["id"]
+                for key, value in (row.pricing_snapshot or {}).get("hotelRatePlans", {}).items()
+            }
+        )
     )
     if changed and row.status == "IN_HOUSE":
         raise ApiError(
@@ -697,17 +806,21 @@ def handle_edit_reservation(tenant_id, reservation_id):
     rooms = [room for room in locked_rooms if room.number in numbers]
     channel_booking = db.session.scalar(
         select(ChannelBooking.id).where(
-            ChannelBooking.tenant_id == tenant_id,
-            ChannelBooking.reservation_id == row.id,
+            ChannelBooking.tenant_id == tenant_id, ChannelBooking.reservation_id == row.id
         )
     )
     if channel_booking and (
-        start != old_start
+        bool(data.get("ratePlanIds"))
+        or start != old_start
         or end != old_end
-        or sorted(room.room_type_id for room in rooms)
-        != sorted(room.room_type_id for room in old_rooms)
-        or ("source" in data or "sourceId" in data)
-        and (data.get("sourceId") or data.get("source")) not in (row.source_id, row.source_name)
+        or (
+            sorted((room.room_type_id for room in rooms))
+            != sorted((room.room_type_id for room in old_rooms))
+        )
+        or (
+            ("source" in data or "sourceId" in data)
+            and (data.get("sourceId") or data.get("source")) not in (row.source_id, row.source_name)
+        )
     ):
         raise ApiError(
             409,
@@ -720,28 +833,40 @@ def handle_edit_reservation(tenant_id, reservation_id):
         from ..reconciliation.business_days import ensure_open_day
 
         ensure_open_day(tenant_id, min(start, row.check_in))
-        # Lock the union of old/new inventory ranges before releasing any old occupancy.
         kinds = sorted({room.room_type_id for room in locked_rooms})
         lock_inventory(tenant_id, kinds, min(start, row.check_in), max(end, row.check_out))
         check_overlaps(tenant_id, rooms, start, end, row.id)
         quote = quote_stay(
-            tenant_id, numbers, start, end, currency=row.currency, voucher_policy=voucher_policy
+            tenant_id,
+            numbers,
+            start,
+            end,
+            currency=row.currency,
+            voucher_policy=voucher_policy,
+            rate_plan_ids=data.get(
+                "ratePlanIds",
+                {
+                    key: value["id"]
+                    for key, value in (row.pricing_snapshot or {}).get("hotelRatePlans", {}).items()
+                },
+            )
+            if not channel_booking
+            else None,
         )
         if channel_booking:
-            # Keep retained rooms' own OTA rates when only some rooms are moved.
             old_ids = {room.room_id for room in old_rooms}
             assigned = {room.id: room for room in rooms if room.id in old_ids}
             remaining = [room for room in rooms if room.id not in old_ids]
             for previous in sorted(old_rooms, key=lambda room: room.room_number):
                 if previous.room_id not in assigned:
                     replacement = next(
-                        room for room in remaining if room.room_type_id == previous.room_type_id
+                        (room for room in remaining if room.room_type_id == previous.room_type_id)
                     )
                     assigned[previous.room_id] = replacement
                     remaining.remove(replacement)
             for stay in [*old_rooms, *rows_for(ReservationNight, tenant_id, row.id)]:
                 replacement = assigned[stay.room_id]
-                stay.room_id, stay.room_number = replacement.id, replacement.number
+                stay.room_id, stay.room_number = (replacement.id, replacement.number)
         else:
             old_total, paid, _ = totals(row)
             old_nights = sum(
@@ -766,7 +891,7 @@ def handle_edit_reservation(tenant_id, reservation_id):
                     ReservationRoom.tenant_id == tenant_id, ReservationRoom.reservation_id == row.id
                 )
             )
-            row.check_in, row.check_out = start, end
+            row.check_in, row.check_out = (start, end)
             row.base_currency, row.exchange_rate, row.base_amount = (
                 quote["baseCurrency"],
                 Decimal(quote["exchangeRate"]),
@@ -783,7 +908,7 @@ def handle_edit_reservation(tenant_id, reservation_id):
         requested_source = data.get("sourceId") or data.get("source")
         if requested_source not in (row.source_id, row.source_name):
             source = master(tenant_id, "bookingSources", requested_source, read_lock=True)
-            row.source_id, row.source_name = source.id, source.name
+            row.source_id, row.source_name = (source.id, source.name)
             if row.status == "CONFIRMED" and (row.pricing_snapshot or {}).get("commission"):
                 row.pricing_snapshot = {
                     **row.pricing_snapshot,
@@ -819,16 +944,13 @@ def handle_change_status(tenant_id, reservation_id):
     if replay is not None:
         return replay
     require_booking_version(row, data)
-    transitions = {
-        "CONFIRMED": {"IN_HOUSE", "CANCELLED", "NO_SHOW"},
-        "IN_HOUSE": {"CHECKED_OUT"},
-    }
+    transitions = {"CONFIRMED": {"IN_HOUSE", "CANCELLED", "NO_SHOW"}, "IN_HOUSE": {"CHECKED_OUT"}}
     if not isinstance(status, str) or status not in transitions.get(row.status, set()):
         raise ApiError(
             409, "invalid_transition", "Trạng thái đặt phòng không cho phép thao tác này."
         )
     linked = rows_for(ReservationRoom, tenant_id, row.id)
-    rooms = lock_rooms(tenant_id, sorted(room.room_number for room in linked))
+    rooms = lock_rooms(tenant_id, sorted((room.room_number for room in linked)))
     if status in {"IN_HOUSE", "NO_SHOW"}:
         today = datetime.now(
             ZoneInfo(runtime().state.tenant.settings.get("timezone", "Asia/Ho_Chi_Minh"))
@@ -840,7 +962,7 @@ def handle_change_status(tenant_id, reservation_id):
     if status == "IN_HOUSE":
         if not row.check_in <= today < row.check_out:
             raise ApiError(409, "outside_stay", "Chỉ nhận phòng trong khoảng ngày lưu trú.")
-        if any(room.condition != "clean" or not room.active for room in rooms):
+        if any((room.condition != "clean" or not room.active for room in rooms)):
             raise ApiError(
                 409, "room_not_ready", "Tất cả phòng phải sạch và đang hoạt động để nhận phòng."
             )
@@ -873,10 +995,7 @@ def handle_change_status(tenant_id, reservation_id):
         else:
             row.cancelled_at = utcnow()
         lock_inventory(
-            tenant_id,
-            sorted({room.room_type_id for room in linked}),
-            row.check_in,
-            row.check_out,
+            tenant_id, sorted({room.room_type_id for room in linked}), row.check_in, row.check_out
         )
         inventory(tenant_id, linked, row.check_in, row.check_out, -1)
         for room in linked:
@@ -941,106 +1060,15 @@ def handle_room_condition(tenant_id, number):
     }
 
 
-def begin_write(
-    tenant_id, data, *, required=True, record_model=IdempotencyRecord, legacy_money=False
-):
-    """Serialize an intent and replay its committed result in this transaction."""
-    key = runtime().request.headers.get("Idempotency-Key", "")
-    if not key and not required and "Idempotency-Key" not in runtime().request.headers:
-        return None, None, None
-    if not 8 <= len(key) <= 128 or any(ord(char) < 33 or ord(char) > 126 for char in key):
-        raise ApiError(
-            422, "idempotency_required", "Thao tác ghi cần Idempotency-Key ổn định (8–128 ký tự)."
-        )
-    try:
-        identity = {"path": runtime().request.path, "actor": runtime().state.user.id, "body": data}
-
-        def digest(value):
-            return hashlib.sha256(
-                json.dumps(
-                    value,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                    allow_nan=False,
-                ).encode()
-            ).hexdigest()
-
-        fingerprint = digest({**identity, "method": runtime().request.method})
-        # Pending money intents from earlier deployments use the original digest.
-        legacy_fingerprint = digest(identity) if legacy_money else None
-    except TypeError, ValueError:
-        raise ApiError(422, "invalid_amount", "Nội dung có giá trị số không hợp lệ.") from None
-    # Keep the shared money namespace while older deployments may still retry.
-    db.session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
-        {"key": f"{tenant_id}:money:{key}"},
-    )
-    existing = db.session.execute(
-        select(record_model).where(record_model.tenant_id == tenant_id, record_model.key == key)
-    ).scalar_one_or_none()
-    if existing:
-        if existing.fingerprint not in {fingerprint, legacy_fingerprint}:
-            raise ApiError(409, "idempotency_conflict", "Mã thao tác đã dùng cho nội dung khác.")
-        return key, fingerprint, existing.response
-    return key, fingerprint, None
-
-
-def finish_write(
-    tenant_id, key, fingerprint, response, *, status=200, record_model=IdempotencyRecord
-):
-    if key is not None:
-        db.session.add(
-            record_model(tenant_id=tenant_id, key=key, fingerprint=fingerprint, response=response)
-        )
-        db.session.flush()
-    return response, status
-
-
-def begin_money(row, data, *, record_model=IdempotencyRecord):
-    return begin_write(row.tenant_id, data, record_model=record_model, legacy_money=True)
-
-
-def finish_money(row, key, fingerprint):
-    db.session.flush()
-    return finish_write(row.tenant_id, key, fingerprint, reservation_json(row), status=201)
-
-
-def refund_snapshot(payment, amount):
-    result = snapshot_money(payment.tenant_id, payment.currency, amount, payment)
-    refunded, base_refunded = db.session.execute(
-        select(
-            func.coalesce(func.sum(Refund.amount), 0),
-            func.coalesce(func.sum(Refund.base_amount), 0),
-        ).where(Refund.tenant_id == payment.tenant_id, Refund.payment_id == payment.id)
-    ).one()
-    remaining_base = max(payment.base_amount - Decimal(base_refunded), Decimal(0))
-    if amount == payment.amount - Decimal(refunded):
-        result["base_amount"] = remaining_base
-    else:
-        cumulative_base = rounded((Decimal(refunded) + amount) * payment.exchange_rate)
-        result["base_amount"] = min(
-            max(cumulative_base - Decimal(base_refunded), Decimal(0)), remaining_base
-        )
-    return result
-
-
-def financial_open(row):
-    if row.status not in ACTIVE | {"NO_SHOW"}:
-        raise ApiError(
-            409, "stay_closed", "Đặt phòng đã đóng, không thể thêm chi phí hoặc thu tiền."
-        )
-
-
 def handle_add_charge(tenant_id, reservation_id):
     data = runtime().payload()
     row = find_reservation(tenant_id, reservation_id, locked=True)
     key, fingerprint, replay = begin_money(row, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     financial_open(row)
     kind = data.get("type", "service")
-    if kind not in {"service", "fee", "tax", "discount"}:
+    if not isinstance(kind, str) or kind not in {"service", "fee", "tax", "discount"}:
         raise ApiError(422, "invalid_charge", "Loại chi phí không hợp lệ.")
     service = master(tenant_id, "services", data["serviceId"]) if data.get("serviceId") else None
     if service and kind != "service":
@@ -1057,24 +1085,17 @@ def handle_add_charge(tenant_id, reservation_id):
         if service
         else None
     )
-    unit_price = money_value(
-        data.get("unitPrice", default_price),
-        allow_zero=True,
-    )
+    unit_price = money_value(data.get("unitPrice", default_price), allow_zero=True)
     amount = quantity * unit_price
-    if (
-        amount > MONEY_LIMIT
-        or amount.as_tuple().exponent < -4
-        and amount != amount.quantize(Decimal("0.0001"))
+    if amount > MONEY_LIMIT or (
+        amount.as_tuple().exponent < -4 and amount != amount.quantize(Decimal("0.0001"))
     ):
         raise ApiError(422, "invalid_amount", "Tổng chi phí phải có tối đa 4 chữ số thập phân.")
     amount = amount.quantize(Decimal("0.0001")) * (-1 if kind == "discount" else 1)
     total, paid, _ = totals(row)
     if total + amount < paid or total + amount < 0:
         raise ApiError(
-            409,
-            "refund_required",
-            "Chiết khấu không thể giảm tổng xuống dưới số đã thanh toán.",
+            409, "refund_required", "Chiết khấu không thể giảm tổng xuống dưới số đã thanh toán."
         )
     charge = Charge(
         tenant_id=tenant_id,
@@ -1104,7 +1125,7 @@ def handle_add_payment(tenant_id, reservation_id):
     row = find_reservation(tenant_id, reservation_id, locked=True)
     key, fingerprint, replay = begin_money(row, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     financial_open(row)
     amount = money_value(data.get("amount"))
     _, _, balance = totals(row)
@@ -1161,12 +1182,10 @@ def handle_refund_payment(tenant_id, reservation_id, payment_id):
     row = find_reservation(tenant_id, reservation_id, locked=True)
     key, fingerprint, replay = begin_money(row, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     if row.status == "CHECKED_OUT":
         raise ApiError(
-            409,
-            "stay_closed",
-            "Lưu trú đã trả phòng; điều chỉnh sau chốt cần luồng kế toán riêng.",
+            409, "stay_closed", "Lưu trú đã trả phòng; điều chỉnh sau chốt cần luồng kế toán riêng."
         )
     payment = db.session.execute(
         select(Payment).where(
@@ -1244,7 +1263,7 @@ def handle_adjust_closed_stay(tenant_id, reservation_id):
     row = find_reservation(tenant_id, reservation_id, locked=True)
     key, fingerprint, replay = begin_money(row, data)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     if row.status != "CHECKED_OUT":
         raise ApiError(409, "stay_not_closed", "Điều chỉnh kế toán chỉ dùng sau khi checkout.")
     total, _, balance = totals(row)
@@ -1268,8 +1287,7 @@ def handle_adjust_closed_stay(tenant_id, reservation_id):
         refunded = Decimal(
             db.session.scalar(
                 select(func.coalesce(func.sum(Refund.amount), 0)).where(
-                    Refund.tenant_id == tenant_id,
-                    Refund.payment_id == payment.id,
+                    Refund.tenant_id == tenant_id, Refund.payment_id == payment.id
                 )
             )
         )
@@ -1366,7 +1384,7 @@ def handle_add_note(tenant_id, reservation_id):
     row = find_reservation(tenant_id, reservation_id, locked=True)
     key, fingerprint, replay = begin_write(tenant_id, data, required=False)
     if replay is not None:
-        return replay, 201
+        return (replay, 201)
     note = BookingNote(
         tenant_id=tenant_id,
         reservation_id=row.id,
