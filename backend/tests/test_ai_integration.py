@@ -18,7 +18,9 @@ class AIIntegrationTests(unittest.TestCase):
                 },
                 env_file=None,
             )
-            self.assertTrue({"chatbot", "marketing", "marketing_public", "contact"} <= app.blueprints.keys())
+            self.assertTrue(
+                {"chatbot", "marketing", "marketing_public", "contact"} <= app.blueprints.keys()
+            )
             self.assertTrue(
                 {"install-chatbot-schema", "install-marketing-schema", "process-marketing-jobs"}
                 <= app.cli.commands.keys()
@@ -54,6 +56,7 @@ class AIIntegrationTests(unittest.TestCase):
             {"MARKETING_AI_DAILY_LIMIT": "0"},
             {"OPENAI_CHAT_DAILY_LIMIT": "1001"},
             {"MARKETING_ENABLED": "yes"},
+            {"CHATBOT_ENABLED": "yes"},
             {"APP_ENV": "production", "MARKETING_PUBLIC_ORIGIN": "http://hotel.example"},
             {"MARKETING_PUBLIC_ORIGIN": "https://private-value@hotel.example/path"},
         ):

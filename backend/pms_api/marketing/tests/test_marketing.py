@@ -1,7 +1,7 @@
 """Focused marketing tests against a SQLite test DB and the real HTTP/security code.
 
-The supplied checkout omits the app factory's core dependencies. Missing pricing,
-IP and entitlement adapters are explicit host fixtures; set_context is replaced
+Pricing, IP and entitlement adapters are explicit fixtures in this isolated host;
+set_context is replaced
 only because SQLite has no PostgreSQL transaction GUCs. These tests do NOT claim
 to exercise PostgreSQL RLS, row locks or the full PMS application factory.
 """
@@ -53,6 +53,21 @@ from pms_api.marketing.urls import marketing, marketing_public  # noqa: E402
 entitlement_fixture = types.ModuleType("pms_api.subscriptions")
 entitlement_fixture.lock_tenant = lambda tenant_id: db.session.get(core_models.Tenant, tenant_id)
 entitlement_fixture.enforce_entitlements = lambda action: None
+
+
+# Explicit feature adapter for this SQLite host; the real resolver has its own unit tests.
+def fixture_features(tenant_id):
+    from sqlalchemy import select
+
+    features = db.session.scalar(
+        select(core_models.Plan.features)
+        .join(core_models.Subscription, core_models.Subscription.plan_id == core_models.Plan.id)
+        .where(core_models.Subscription.tenant_id == tenant_id)
+    )
+    return {"AI_MARKETING_PAGES": (features or {}).get("AI_MARKETING_PAGES", True)}
+
+
+entitlement_fixture.effective_features = fixture_features
 sys.modules["pms_api.subscriptions"] = entitlement_fixture
 
 
@@ -62,7 +77,22 @@ def sqlite_json(_type, _compiler, **_kwargs):
 
 
 class MarketingTests(unittest.TestCase):
+    def test_publishing_another_page_atomically_replaces_the_tenant_landing_page(self):
+        first, artifact = self.approve(self.ready())
+        published, _ = self.publish(first, artifact)
+        old_url = published.get_json()["publishedUrl"]
+        second, artifact = self.approve(self.ready())
+        published, _ = self.publish(second, artifact)
+        self.assertEqual(published.status_code, 200)
+        self.assertEqual(db.session.query(MarketingPublication).count(), 1)
+        self.assertEqual(self.client.get(old_url).status_code, 404)
+        self.assertEqual(self.client.get(published.get_json()["publishedUrl"]).status_code, 200)
+
     def setUp(self):
+        from pms_api.adapters.flask_runtime import FlaskRuntime
+        from pms_api.ports import configure_runtime
+
+        configure_runtime(FlaskRuntime())
         self.app = Flask(__name__)
         self.app.config.update(
             TESTING=True,
@@ -174,6 +204,8 @@ class MarketingTests(unittest.TestCase):
         page = self.create()
         document = copy.deepcopy(page["document"])
         document["seo"]["description"] = "Confirmed hotel description."
+        for section in document["sections"]:
+            section["body"] = section["body"] or "Confirmed synthetic public information."
         document["cta"]["url"] = "tel:+84901234567"
         response = self.post(
             f"/pages/{page['id']}/revisions",

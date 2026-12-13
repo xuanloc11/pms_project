@@ -21,6 +21,7 @@ export default function useMarketingPage(request, pageId) {
   const pending = useRef(false)
   const dirtyRef = useRef(false)
   const operationVersion = useRef(0)
+  const jobDeadline = useRef({ id: null, at: 0 })
   const dirty = Boolean(
     page && document && JSON.stringify(page.document) !== JSON.stringify(document),
   )
@@ -120,6 +121,28 @@ export default function useMarketingPage(request, pageId) {
       controller.abort()
     }
   }, [request, job])
+
+  useEffect(() => {
+    if (!job?.id || !['queued', 'running'].includes(job.status)) return
+    const jobId = job.id
+    if (jobDeadline.current.id !== jobId)
+      jobDeadline.current = { id: jobId, at: Date.now() + 30000 }
+    const timer = setTimeout(
+      () => {
+        if (!alive.current) return
+        setJob((current) =>
+          current?.id === jobId && ['queued', 'running'].includes(current.status)
+            ? { ...current, status: 'unknown', errorCode: 'provider_timeout' }
+            : current,
+        )
+        setError(
+          'AI quá thời gian 30 giây. Bản nháp và trang công khai giữ nguyên. Bạn có thể tiếp tục sửa thủ công.',
+        )
+      },
+      Math.max(0, jobDeadline.current.at - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [job?.id, job?.status])
 
   async function run(action) {
     if (pending.current) return
@@ -292,11 +315,16 @@ export default function useMarketingPage(request, pageId) {
       if (alive.current) {
         setDocument((previous) => ({
           ...previous,
+          brand: sectionId == null ? { ...previous.brand, logoUrl: result.url } : previous.brand,
           sections: previous.sections.map((section) =>
             section.id === sectionId ? { ...section, imageUrl: result.url } : section,
           ),
         }))
-        setNotice('Đã tải ảnh. Bổ sung mô tả ảnh và lưu bản nháp.')
+        setNotice(
+          sectionId == null
+            ? 'Đã tải logo. Lưu bản nháp để giữ thay đổi.'
+            : 'Đã tải ảnh. Bổ sung mô tả ảnh và lưu bản nháp.',
+        )
       }
     })
   return {
@@ -326,6 +354,7 @@ export default function useMarketingPage(request, pageId) {
     generate,
     apply,
     uploadImage,
+    uploadLogo: (file) => uploadImage(file, null),
     setStage,
     reload: () => requestLeave(() => load()),
   }
