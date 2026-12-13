@@ -12,6 +12,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  Bot,
+  ChartLine,
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -20,6 +22,8 @@ const NAV_ITEMS = [
   { icon: Link2, label: 'Channex & Kênh OTA', path: 'channex' },
   { icon: CreditCard, label: 'Gói cước & hóa đơn', path: 'billing' },
   { icon: SlidersHorizontal, label: 'Tính năng', path: 'features' },
+  { icon: Bot, label: 'Trợ lý AI', path: 'ai', superOnly: true },
+  { icon: ChartLine, label: 'Metric & đánh giá', path: 'metrics' },
   { icon: Users, label: 'Nhân sự nội bộ', path: 'users', superOnly: true },
   { icon: ScrollText, label: 'Nhật ký hệ thống', path: 'logs', superOnly: true },
 ]

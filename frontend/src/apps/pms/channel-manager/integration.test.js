@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   channelCompletionAccess,
   integrationState,
+  integrationSetup,
   integrationTab,
   syncRangeError,
 } from './integration.js'
@@ -75,8 +76,30 @@ test('webhook setup is not presented as a successful data sync and unknown tabs 
   assert.equal(state.failed.length, 1)
   assert.equal(integrationTab('channels'), 'channels')
   assert.equal(integrationTab('connection'), 'connection')
+  assert.equal(integrationTab('mapping'), 'mapping')
+  assert.equal(integrationTab('operations'), 'operations')
   assert.equal(integrationTab('history'), 'history')
   assert.equal(integrationTab('unknown'), 'overview')
+})
+
+test('setup guidance requires every PMS room mapping and separates local preparation from OTA activation', () => {
+  const snapshot = {
+    connection: { credentialsConfigured: true, verifiedAt: '2026-12-11T00:00:00Z', active: true },
+    roomTypes: [{ id: 'standard' }, { id: 'suite' }],
+    mappings: [{ roomTypeId: 'standard', active: true }],
+  }
+  assert.equal(integrationSetup().next, 'connection')
+  assert.equal(integrationSetup(snapshot).next, 'mapping')
+  assert.equal(integrationSetup(snapshot).completed, 1)
+  snapshot.mappings.push({ roomTypeId: 'suite', active: true, pauseRequested: true })
+  assert.equal(integrationSetup(snapshot).mappingComplete, false)
+  snapshot.mappings[1].pauseRequested = false
+  assert.equal(integrationSetup(snapshot).next, 'operations')
+  snapshot.connection.inventoryReconciledAt = '2026-12-11T01:00:00Z'
+  assert.equal(integrationSetup(snapshot).next, 'channels')
+  assert.equal(integrationSetup(snapshot).completed, 3)
+  snapshot.connection.active = false
+  assert.equal(integrationSetup(snapshot).next, 'connection')
 })
 
 test('durable booking review count remains visible beyond the latest job window and separate from retries', () => {

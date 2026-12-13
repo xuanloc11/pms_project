@@ -218,3 +218,32 @@
     flex: 1;
   }
 }
+
+.pms-legacy-overlay > .channex-rate-pricing {
+  width: min(860px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.channex-pricing-host {
+  display: contents;
+}
+.channex-rate-pricing form > .channex-editor-hint,
+.channex-rate-pricing form > .channex-editor-section,
+.channex-rate-pricing form > .channex-editor-error {
+  margin: 16px 24px;
+}
+.channex-rate-pricing-table {
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.channex-rate-pricing-table table {
+  width: 100%;
+  min-width: 520px;
+}
+.channex-rate-pricing-table input {
+  min-width: 145px;
+}
+.channex-rate-pricing .channex-weekday-prices {
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+}

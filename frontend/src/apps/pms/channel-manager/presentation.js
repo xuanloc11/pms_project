@@ -145,6 +145,7 @@ export function channelJobSuccessMessage(job) {
   if (job.kind === 'ack_revision') return 'Đã xác nhận cập nhật với Channex.'
   if (job.kind === 'load_bookings')
     return 'Đã yêu cầu OTA gửi đặt phòng cũ. Nhận cập nhật và đối chiếu đặt phòng, tồn phòng trước khi xác nhận.'
+  if (job.kind === 'push_ari') return 'Channex đã chấp nhận ARI. Chưa xác minh giao nhận tại OTA.'
   return 'Đồng bộ hoàn tất'
 }
 

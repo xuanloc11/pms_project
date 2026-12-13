@@ -49,8 +49,13 @@ test('Manager OTA loads configuration for both system roles without hotel member
       } else {
         assert.ok(requests.some(({ id, path }) => id === 'hotel-a' && path === '/workspace'))
         assert.ok(requests.some(({ id, path }) => id === 'hotel-a' && path === '/channels'))
+        assert.equal(
+          view.container.querySelector('.ota-hub'),
+          null,
+          'client redesign must not replace the Manager support workspace',
+        )
         await click(
-          [...view.container.querySelectorAll('button')].find((button) =>
+          [...view.container.querySelectorAll('.ota-integration-tabs button')].find((button) =>
             button.textContent.includes('Kết nối & ghép phòng'),
           ),
         )

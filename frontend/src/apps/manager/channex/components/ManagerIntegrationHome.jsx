@@ -91,7 +91,7 @@ export default function ManagerIntegrationHome() {
                       </p>
                     </div>
                     <span className={`ota-status ota-status--${status.tone}`}>{status.label}</span>
-                    <button
+                    {/* <button
                       type="button"
                       className="manager-button"
                       onClick={() => choose(hotel.tenantId)}
@@ -100,7 +100,7 @@ export default function ManagerIntegrationHome() {
                         ? labelUi('Quản lý & đồng bộ')
                         : labelUi('Thiết lập kết nối')}
                       <ArrowRight size={15} aria-hidden="true" />
-                    </button>
+                    </button> */}
                   </li>
                 )
               })}

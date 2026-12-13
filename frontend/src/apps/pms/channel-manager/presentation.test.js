@@ -115,7 +115,10 @@ test('booking feed completion is distinct from processing and acknowledging each
   )
   assert.equal(channelJobSuccessMessage(ack), 'Đã xác nhận cập nhật với Channex.')
   assert.equal(channelJobLabel({ kind: 'push_ari' }), 'Cập nhật giá & phòng trống')
-  assert.equal(channelJobSuccessMessage({ kind: 'push_ari' }), 'Đồng bộ hoàn tất')
+  assert.equal(
+    channelJobSuccessMessage({ kind: 'push_ari' }),
+    'Channex đã chấp nhận ARI. Chưa xác minh giao nhận tại OTA.',
+  )
   assert.equal(channelJobLabel({ kind: 'unknown' }), 'Đồng bộ kênh phân phối')
 })
 
