@@ -181,7 +181,7 @@ class ChannelMappingLifecycleTests(ChannelTestCase):
         self.assertEqual(again.status_code, 200, again.json)
         self.assertEqual(sum(j["kind"] == "pause_mapping" for j in self.jobs()), 1)
         self.assertEqual(self.mapping(active=True).status_code, 409)
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.run_jobs()
         saved = self.saved_mapping()
         self.assertFalse(saved["active"])
@@ -205,7 +205,7 @@ class ChannelMappingLifecycleTests(ChannelTestCase):
         self.publish()
         self.mapping(active=False)
         self.provider.push_restrictions.side_effect = ProviderError("provider_rejected")
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.run_jobs()
         failed = next(j for j in self.jobs() if j["kind"] == "pause_mapping")
         self.assertEqual(failed["status"], "failed")
@@ -214,7 +214,7 @@ class ChannelMappingLifecycleTests(ChannelTestCase):
         self.provider.push_restrictions.side_effect = None
         response = self.request("post", f"/channels/jobs/{failed['id']}/retry", json={})
         self.assertEqual(response.status_code, 202, response.json)
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.run_jobs()
         self.assertFalse(self.saved_mapping()["active"])
 
@@ -247,12 +247,12 @@ class ChannelMappingLifecycleTests(ChannelTestCase):
         self.mapping(active=False)
         self.provider.reset_mock()
         self.provider.catalog.side_effect = self.catalog
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.run_jobs()
         self.assertTrue(
             all(v["availability"] == 0 for v in self.provider.push_availability.call_args.args[0])
         )
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.run_jobs()
         self.assertFalse(self.saved_mapping()["active"])
 

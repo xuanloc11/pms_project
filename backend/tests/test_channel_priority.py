@@ -50,7 +50,7 @@ class ChannelPriorityTests(ChannelTestCase):
         self.assertEqual(self.status(baseline[0]), "succeeded")
         changed = self.queue_ari(first)
         self.assertEqual(self.run_jobs(10), 0)  # The provider cooldown still applies.
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.assertEqual(self.run_jobs(10), 1)
         self.assertEqual(self.status(changed), "succeeded")
         self.assertTrue(all(self.status(job_id) == "queued" for job_id in baseline[1:]))

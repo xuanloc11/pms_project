@@ -6,7 +6,7 @@ from urllib.parse import quote
 from sqlalchemy import select, text
 
 from pms_api.extensions import db
-from pms_api.notifications import Notification, emit_audit
+from pms_api.notifications_application import Notification, emit_audit
 from pms_api.security import audit, set_context
 from tests.domain_fixture import DomainTestCase
 

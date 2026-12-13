@@ -271,7 +271,7 @@ class CommissionReviewTests(DomainTestCase):
             count = db.session.scalar(select(func.count()).select_from(CashDocument))
         path = f"/commissions/{original['id']}/recoveries"
         with patch(
-            "pms_api.finance.commissions.ledger",
+            "pms_api.finance.commissions_application.ledger",
             side_effect=ApiError(503, "cash_unavailable", "Cash unavailable"),
         ):
             failed = self.request(

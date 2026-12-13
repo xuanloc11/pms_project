@@ -10,7 +10,9 @@ from sqlalchemy.dialects import postgresql
 from werkzeug.datastructures import MultiDict
 
 from pms_api import security
-from pms_api.admin import customers, routes
+from pms_api.admin import application as routes
+from pms_api.admin import customers
+from pms_api.admin import routes as routes_http
 from pms_api.core_models import TenantUser, User
 from pms_api.extensions import db
 from pms_api.security import ApiError, set_context
@@ -91,7 +93,7 @@ class CustomerDirectoryUnitTests(unittest.TestCase):
                     routes, "customer_account_directory", return_value={"users": []}
                 ) as directory,
             ):
-                routes.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
+                routes_http.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
                 self.assertEqual(directory.call_args.args, expected)
         for query in (
             "?page=0",
@@ -109,7 +111,7 @@ class CustomerDirectoryUnitTests(unittest.TestCase):
                 patch.object(routes, "customer_account_directory") as directory,
                 self.assertRaises(ApiError) as caught,
             ):
-                routes.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
+                routes_http.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
             self.assertEqual(caught.exception.status, 422)
             directory.assert_not_called()
 
@@ -121,7 +123,7 @@ class CustomerDirectoryUnitTests(unittest.TestCase):
             self.assertRaises(ApiError) as caught,
         ):
             database.session.get.return_value = None
-            routes.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
+            routes_http.CustomerAccountDirectoryView.dispatch_request.__wrapped__()
         self.assertEqual((caught.exception.status, caught.exception.code), (404, "not_found"))
         directory.assert_not_called()
 
@@ -142,13 +144,14 @@ class CustomerDirectoryUnitTests(unittest.TestCase):
             ):
                 if role == "USER":
                     with self.assertRaises(ApiError) as caught:
-                        routes.CustomerAccountDirectoryView.dispatch_request()
+                        routes_http.CustomerAccountDirectoryView.dispatch_request()
                     self.assertEqual(caught.exception.status, 403)
                     context.assert_not_called()
                     directory.assert_not_called()
                 else:
                     self.assertEqual(
-                        routes.CustomerAccountDirectoryView.dispatch_request().json, {"users": []}
+                        routes_http.CustomerAccountDirectoryView.dispatch_request().json,
+                        {"users": []},
                     )
                     context.assert_called_once_with("actor", is_system=True)
         with (
@@ -159,7 +162,7 @@ class CustomerDirectoryUnitTests(unittest.TestCase):
             patch.object(routes, "customer_account_directory") as directory,
             self.assertRaises(ApiError) as caught,
         ):
-            routes.CustomerAccountDirectoryView.dispatch_request()
+            routes_http.CustomerAccountDirectoryView.dispatch_request()
         self.assertEqual(caught.exception.status, 401)
         directory.assert_not_called()
 
@@ -270,7 +273,7 @@ class CustomerDirectoryIntegrationTests(DomainTestCase):
 
     def test_same_membership_filters_and_revoked_memberships_without_duplicates(self):
         with self.app.app_context():
-            set_context(is_system=True)
+            set_context(is_system=True, is_service=True)
             db.session.add(
                 TenantUser(
                     tenant_id=self.other_tenant_id,

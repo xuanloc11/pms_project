@@ -5,7 +5,7 @@ from copy import deepcopy
 from unittest.mock import Mock, patch
 from uuid import UUID
 
-from pms_api.admin.channex_channels import revision
+from pms_api.admin.channex_channels_application import revision
 from pms_api.channels.client import ProviderError
 from pms_api.core_models import AuditLog
 from pms_api.extensions import db
@@ -72,7 +72,9 @@ class AirbnbTests(DomainTestCase):
         self.calls = []
         self.mapping_pending = False
         self.provider._request.side_effect = self.transport
-        provider = patch("pms_api.admin.channex_remote.ChannexClient", return_value=self.provider)
+        provider = patch(
+            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
+        )
         config = patch.dict(
             self.app.config, {"CHANNEX_MANAGER_API_KEY_STAGING": "fixture-manager-secret"}
         )
@@ -216,7 +218,7 @@ class AirbnbTests(DomainTestCase):
         ):
             self.assertEqual(self.confirm(token).status_code, 422)
         with patch(
-            "pms_api.admin.channex_airbnb.account_client",
+            "pms_api.admin.channex_airbnb_application.account_client",
             return_value=("production", self.provider),
         ):
             self.assertEqual(self.confirm(token).status_code, 409)

@@ -143,6 +143,25 @@ class LocalPostgresSafetyTests(unittest.TestCase):
         ):
             self.assertFalse(setup.is_running({"port": port}))
 
+    def test_generic_startup_failure_never_launches_a_fallback_server(self):
+        self.cluster.mkdir(parents=True)
+        # A historical token failure must not mask a different current error.
+        log = self.cluster / "setup.log"
+        log.write_text("could not create restricted token\n", encoding="utf-8")
+
+        def failed_start(*args):
+            with log.open("a", encoding="utf-8") as output:
+                output.write("configuration error\n")
+            raise setup.SetupError("startup failed")
+
+        with (
+            patch.object(setup, "run", side_effect=failed_start),
+            patch.object(setup.subprocess, "Popen") as process,
+        ):
+            with self.assertRaises(setup.SetupError):
+                setup.start_server(Path("unused"), {"port": 15432})
+        process.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

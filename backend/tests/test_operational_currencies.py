@@ -11,11 +11,12 @@ from unittest.mock import Mock, patch
 
 from flask import Flask, g
 
-from pms_api.catalog.routes import validated_settings
+from pms_api.catalog.application import validated_settings
 from pms_api.channels.importer import normalize
 from pms_api.currencies import HOTEL_CURRENCIES
+from pms_api.ports import use_runtime
 from pms_api.pricing.engine import exchange_snapshot, snapshot_money
-from pms_api.reports.routes import report_currency
+from pms_api.reports.application import report_currency
 from pms_api.security import ApiError
 from tests.test_channels_integration import PROPERTY, revision
 
@@ -29,7 +30,12 @@ class OperationalCurrencyTests(TestCase):
                 validated_settings({"currency": value})
 
     def test_same_base_currency_snapshots_preserve_four_decimal_money_without_fx_lookup(self):
-        with patch("pms_api.pricing.engine.db") as database:
+        with use_runtime(SimpleNamespace(pricing=Mock())) as adapter:
+            database = SimpleNamespace(
+                session=SimpleNamespace(
+                    get=adapter.pricing.tenant, scalar=adapter.pricing.exchange_rate
+                )
+            )
             for currency in ("USD", "EUR", "JPY", "THB"):
                 database.session.get.return_value = SimpleNamespace(settings={"currency": currency})
                 self.assertEqual(exchange_snapshot("hotel"), (currency, currency, Decimal(1)))
@@ -48,9 +54,14 @@ class OperationalCurrencyTests(TestCase):
 
     def test_foreign_currency_still_requires_enabled_feature_and_configured_rate(self):
         with (
-            patch("pms_api.pricing.engine.db") as database,
+            use_runtime(SimpleNamespace(pricing=Mock())) as adapter,
             patch("pms_api.pricing.engine.require_feature") as feature,
         ):
+            database = SimpleNamespace(
+                session=SimpleNamespace(
+                    get=adapter.pricing.tenant, scalar=adapter.pricing.exchange_rate
+                )
+            )
             database.session.get.return_value = SimpleNamespace(settings={"currency": "JPY"})
             database.session.scalar.return_value = None
             with self.assertRaises(ApiError) as caught:

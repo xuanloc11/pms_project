@@ -348,7 +348,7 @@ class CommissionTests(DomainTestCase):
         insufficient = self.payout(item, "10", "commission-no-cash")
         self.assertEqual(insufficient.status_code, 409, insufficient.json)
         with patch(
-            "pms_api.finance.commissions.ledger",
+            "pms_api.finance.commissions_application.ledger",
             side_effect=RuntimeError("Simulated ledger failure"),
         ):
             with self.assertRaisesRegex(RuntimeError, "Simulated ledger failure"):

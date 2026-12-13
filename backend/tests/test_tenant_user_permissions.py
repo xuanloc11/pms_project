@@ -10,7 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql
 
 from pms_api import security
-from pms_api.admin import routes
+from pms_api.admin import application as routes
+from pms_api.admin import routes as routes_http
 from pms_api.core_models import AuditLog, TenantUser, User
 from pms_api.extensions import db
 from pms_api.security import ApiError, set_context
@@ -42,7 +43,7 @@ class TenantUserPermissionPolicyTests(unittest.TestCase):
                 database=database,
                 audit=audit,
                 quota=quota,
-                dispatch=lambda: routes.UpdateTenantUserView.dispatch_request.__wrapped__(
+                dispatch=lambda: routes_http.UpdateTenantUserView.dispatch_request.__wrapped__(
                     "hotel", target
                 ),
             )
@@ -154,7 +155,7 @@ class TenantUserPermissionHttpBoundaryTests(unittest.TestCase):
         security.register_security(app)
         app.add_url_rule(
             "/api/tenants/<tenant_id>/users/<user_id>",
-            view_func=routes.UpdateTenantUserView.dispatch_request,
+            view_func=routes_http.UpdateTenantUserView.dispatch_request,
             methods=["PATCH"],
         )
         actor = SimpleNamespace(id="owner", global_role="USER")

@@ -87,7 +87,7 @@ class AdminHotelBoundaryTests(DomainTestCase):
     def test_remote_operational_routes_deny_before_provider_io(self):
         for actor in ("owner-a", "frontdesk"):
             client, _ = self.login(actor + "@test.local")
-            with patch("pms_api.admin.channex_remote.ChannexClient") as provider:
+            with patch("pms_api.admin.channex_remote_application.ChannexClient") as provider:
                 for account in ("system:staging", "hotel:" + self.tenant_id):
                     for resource, extra in (
                         ("bookings", ""),
@@ -153,7 +153,7 @@ class AdminHotelBoundaryTests(DomainTestCase):
                         self.subTest(
                             actor=actor, account=account, resource=resource, method=method
                         ),
-                        patch("pms_api.admin.channex_remote.ChannexClient") as factory,
+                        patch("pms_api.admin.channex_remote_application.ChannexClient") as factory,
                     ):
                         response = self.request(
                             method,
@@ -172,7 +172,7 @@ class AdminHotelBoundaryTests(DomainTestCase):
             self.grant(actor, "HOUSEKEEPING")
             client, _ = self.login(actor + "@test.local")
             path = f"/api/admin/channex/properties/{PROPERTY}/bookings?accountId=system:staging"
-            with patch("pms_api.admin.channex_remote.ChannexClient") as factory:
+            with patch("pms_api.admin.channex_remote_application.ChannexClient") as factory:
                 provider = factory.return_value
                 provider.property.return_value = {
                     "id": PROPERTY,
@@ -211,7 +211,7 @@ class AdminHotelBoundaryTests(DomainTestCase):
     def test_system_source_cannot_attach_a_different_property_to_an_authorized_hotel(self):
         self.grant("manager", "HOTEL_OWNER")
         client, headers = self.login("manager@test.local")
-        with patch("pms_api.admin.channex_remote.ChannexClient") as factory:
+        with patch("pms_api.admin.channex_remote_application.ChannexClient") as factory:
             response = self.request(
                 "PUT",
                 "/channels/config",
@@ -251,7 +251,7 @@ class AdminHotelBoundaryTests(DomainTestCase):
             self.assertEqual(
                 [row["id"] for row in accounts], ["system:staging", "system:production"]
             )
-            with patch("pms_api.admin.channex_remote.ChannexClient") as provider:
+            with patch("pms_api.admin.channex_remote_application.ChannexClient") as provider:
                 response = client.get(
                     f"/api/admin/channex/properties/{PROPERTY}/catalog?accountId=system:staging"
                 )
@@ -351,8 +351,8 @@ class AdminHotelBoundaryTests(DomainTestCase):
             client, headers = self.login(actor + "@test.local")
             with (
                 patch.dict(self.app.config, {"CHANNEX_ENCRYPTION_KEY": encryption_key}),
-                patch("pms_api.admin.channex_remote.ChannexClient") as source,
-                patch("pms_api.channels.routes.ChannexClient") as verify,
+                patch("pms_api.admin.channex_remote_application.ChannexClient") as source,
+                patch("pms_api.channels.application.ChannexClient") as verify,
             ):
                 source.return_value.api_key = "fixture-system-source"
                 response = self.request(

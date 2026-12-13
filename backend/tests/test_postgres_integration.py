@@ -65,6 +65,37 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, "Database check failed.")
         self.assertIn("PostgreSQL connection and migrations: OK", result.output)
 
+    def test_configured_ai_blocks_downgrade_and_preserves_force_rls(self):
+        with self.migrator.begin() as connection:
+            connection.execute(text("TRUNCATE ai_provider_settings"))
+            connection.execute(text("ALTER TABLE ai_provider_settings NO FORCE ROW LEVEL SECURITY"))
+            connection.execute(
+                text(
+                    "INSERT INTO ai_provider_settings (id,enabled,model,daily_limit,version) VALUES ('chatbot',false,'fixture',30,1)"
+                )
+            )
+            connection.execute(text("ALTER TABLE ai_provider_settings FORCE ROW LEVEL SECURITY"))
+        try:
+            result = self.app.test_cli_runner().invoke(
+                args=["db", "downgrade", "0048_ai_marketing_feature"]
+            )
+            self.assertNotEqual(result.exit_code, 0)
+            with self.migrator.connect() as connection:
+                self.assertTrue(
+                    connection.execute(
+                        text(
+                            "SELECT relforcerowsecurity FROM pg_class WHERE oid='ai_provider_settings'::regclass"
+                        )
+                    ).scalar()
+                )
+                self.assertEqual(
+                    connection.execute(text("SELECT version_num FROM alembic_version")).scalar(),
+                    "0050_metrics_marketing_ai",
+                )
+        finally:
+            with self.migrator.begin() as connection:
+                connection.execute(text("TRUNCATE ai_provider_settings"))
+
     def test_missing_revision_is_pending_until_upgrade(self):
         # Priced history intentionally blocks rollback; this schema roundtrip needs
         # an empty disposable database, independent of earlier domain fixtures.

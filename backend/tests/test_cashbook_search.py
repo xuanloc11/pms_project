@@ -46,9 +46,9 @@ def call_view(query="", rows=None):
     with Flask(__name__).test_request_context("/?startDate=2026-01-02&endDate=2026-01-31&" + query):
         g.tenant = SimpleNamespace(settings={"currency": "VND", "timezone": "UTC"})
         with (
-            patch("pms_api.finance.routes.db", SimpleNamespace(session=session)),
+            patch("pms_api.finance.application.db", SimpleNamespace(session=session)),
             patch(
-                "pms_api.finance.routes.ledger_json",
+                "pms_api.finance.application.ledger_json",
                 side_effect=lambda row: {
                     "id": row.id,
                     "description": row.description,
@@ -102,7 +102,7 @@ class CashbookSearchTests(TestCase):
             with (
                 self.subTest(query=query),
                 Flask(__name__).test_request_context("/?" + query),
-                patch("pms_api.finance.routes.db") as database,
+                patch("pms_api.finance.application.db") as database,
             ):
                 with self.assertRaises(ApiError) as error:
                     CashbookView.dispatch_request.__wrapped__("synthetic-hotel")

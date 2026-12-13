@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from pms_api.bookings import routes
+from pms_api.bookings import application as routes
 from pms_api.bookings.models import IdempotencyRecord
 from pms_api.saas_billing.models import SaaSIdempotencyRecord
 

@@ -184,7 +184,7 @@ class OnboardingWorkerTests(ChannelTestCase):
 
         self.provider.load_future_reservations.side_effect = accepted
         with patch("pms_api.channels.onboarding.validate_load") as validate:
-            self.assertEqual(self.run_jobs(10), 1)
+            self.assertEqual(self.run_jobs(10), 2)
         validate.assert_called_once()
         self.assertEqual(validate.call_args.args[2:], (CHANNEL, "fingerprint"))
         self.provider.load_future_reservations.assert_called_once_with(CHANNEL)
@@ -223,6 +223,6 @@ class OnboardingWorkerTests(ChannelTestCase):
             retry = self.request("post", f"/channels/jobs/{load}/retry", json={})
             self.assertEqual(retry.status_code, 202, retry.json)
             self.provider.load_future_reservations.side_effect = None
-            self.assertEqual(self.run_jobs(10), 1)
+            self.assertEqual(self.run_jobs(10), 2)
         self.assertEqual(self.saved(load), ("succeeded", 1, None))
         self.assertEqual(self.provider.load_future_reservations.call_count, 2)

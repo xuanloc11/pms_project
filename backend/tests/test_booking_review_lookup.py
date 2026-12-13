@@ -31,7 +31,7 @@ class BookingReviewLookupTests(TestCase):
         session.scalars.side_effect = [[row], []]
         with (
             Flask(__name__).test_request_context("/?reviewId=" + self.review_id.upper()),
-            patch("pms_api.channels.routes.db", SimpleNamespace(session=session)),
+            patch("pms_api.channels.application.db", SimpleNamespace(session=session)),
         ):
             result = BookingReviewsView.dispatch_request.__wrapped__("synthetic-hotel")
         self.assertEqual([item["id"] for item in result["items"]], [self.review_id])
@@ -54,7 +54,7 @@ class BookingReviewLookupTests(TestCase):
             with (
                 self.subTest(query=query),
                 Flask(__name__).test_request_context("/?" + query),
-                patch("pms_api.channels.routes.db") as database,
+                patch("pms_api.channels.application.db") as database,
             ):
                 with self.assertRaises(ApiError) as raised:
                     BookingReviewsView.dispatch_request.__wrapped__("synthetic-hotel")
@@ -68,7 +68,7 @@ class BookingReviewLookupTests(TestCase):
         session.scalars.return_value = []
         with (
             Flask(__name__).test_request_context("/?page=2&pageSize=1"),
-            patch("pms_api.channels.routes.db", SimpleNamespace(session=session)),
+            patch("pms_api.channels.application.db", SimpleNamespace(session=session)),
         ):
             result = BookingReviewsView.dispatch_request.__wrapped__("synthetic-hotel")
         self.assertEqual(result["items"], [])

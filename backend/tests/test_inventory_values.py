@@ -3,7 +3,7 @@
 import unittest
 from decimal import Decimal
 
-from pms_api.inventory.routes import allocate_cost, cost_value, stock_quantity
+from pms_api.inventory.application import allocate_cost, cost_value, stock_quantity
 from pms_api.security import ApiError
 
 

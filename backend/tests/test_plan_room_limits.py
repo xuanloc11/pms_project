@@ -12,7 +12,6 @@ from pms_api.extensions import db
 from pms_api.security import set_context
 from pms_api.subscriptions import plan_code, quota_limit
 from tests.domain_fixture import DomainTestCase
-from tests.schema_fixture import upgrade_test_schema
 
 
 class PlanRoomLimitTests(DomainTestCase):
@@ -114,6 +113,7 @@ class PlanRoomLimitTests(DomainTestCase):
         plan = self.create_plan(features={"POS_SALES": True})
         self.assertTrue(plan["features"]["POS_SALES"])
         self.assertFalse(plan["features"]["OTA_SYNC"])
+        self.assertFalse(plan["features"]["AI_MARKETING_PAGES"])
         self.assertFalse(plan["features"]["MULTI_CURRENCY"])
         self.assertEqual(self.assign(plan["id"]).status_code, 200)
         denied = self.request("GET", "/channels")
@@ -124,6 +124,7 @@ class PlanRoomLimitTests(DomainTestCase):
         self.assertEqual(patched.status_code, 200, patched.json)
         self.assertTrue(patched.json["features"]["POS_SALES"])
         self.assertTrue(patched.json["features"]["OTA_SYNC"])
+        self.assertFalse(patched.json["features"]["AI_MARKETING_PAGES"])
         self.assertFalse(patched.json["features"]["MULTI_CURRENCY"])
 
     def test_unassigned_hotel_retains_room_reads_but_cannot_add_or_reactivate(self):
@@ -297,7 +298,8 @@ class PlanRoomLimitTests(DomainTestCase):
                     VALUES ('old-paid','finite','finite','renewed',777,'VND',
                         CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""")
                 )
-            upgrade_test_schema(self.app)
+            upgraded = runner.invoke(args=["db", "upgrade"])
+            self.assertEqual(upgraded.exit_code, 0, upgraded.output)
             with engine.begin() as connection:
                 connection.execute(
                     text(
@@ -317,10 +319,9 @@ class PlanRoomLimitTests(DomainTestCase):
             refused = runner.invoke(args=["db", "downgrade", "0014_manager_customers"])
             self.assertNotEqual(refused.exit_code, 0)
         finally:
-            try:
-                upgrade_test_schema(self.app)
-            finally:
-                engine.dispose()
+            repaired = runner.invoke(args=["db", "upgrade"])
+            engine.dispose()
+            self.assertEqual(repaired.exit_code, 0, repaired.output)
 
 
 class PlanQuotaValuesTests(unittest.TestCase):

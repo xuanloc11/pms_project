@@ -1,0 +1,25 @@
+body {
+  margin: 0;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  background: #f5f7fa;
+}
+* {
+  box-sizing: border-box;
+}
+.fixture-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px;
+  background: #fff;
+  border-bottom: 1px solid #dce5ed;
+}
+.fixture-controls button {
+  min-height: 36px;
+}
+.pms-chat-embed {
+  height: calc(100dvh - 90px);
+}

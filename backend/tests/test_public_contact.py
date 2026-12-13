@@ -8,7 +8,7 @@ from flask import Flask
 from sqlalchemy.exc import OperationalError
 
 from pms_api.config import load_config
-from pms_api.contact import RECIPIENT
+from pms_api.contact_application import RECIPIENT
 from pms_api.contact_urls import contact
 from pms_api.security import register_security
 
@@ -39,15 +39,17 @@ class PublicContactTests(unittest.TestCase):
         self.database = MagicMock()
         self.smtp = MagicMock()
         self.smtp.send_message.return_value = {}
-        self.count = self.enterContext(patch("pms_api.contact.count_attempt", return_value=1))
+        self.count = self.enterContext(
+            patch("pms_api.contact_application.count_attempt", return_value=1)
+        )
         self.context = self.enterContext(patch("pms_api.security.set_context"))
         self.enterContext(patch("pms_api.security.db", self.database))
-        self.enterContext(patch("pms_api.contact.db", self.database))
+        self.enterContext(patch("pms_api.contact_application.db", self.database))
         self.connect = self.enterContext(
-            patch("pms_api.contact.smtplib.SMTP", return_value=self.smtp)
+            patch("pms_api.contact_application.smtplib.SMTP", return_value=self.smtp)
         )
         self.ssl_connect = self.enterContext(
-            patch("pms_api.contact.smtplib.SMTP_SSL", return_value=self.smtp)
+            patch("pms_api.contact_application.smtplib.SMTP_SSL", return_value=self.smtp)
         )
 
     def post(self, body=None, **kwargs):

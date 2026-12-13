@@ -72,7 +72,7 @@ class ChannexRemoteTests(DomainTestCase):
         self.provider.catalog_entity.side_effect = lambda resource, _: catalog_entity(resource)
         self.provider.write_catalog.side_effect = self.saved_catalog
         provider_patch = patch(
-            "pms_api.admin.channex_remote.ChannexClient", return_value=self.provider
+            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
         )
         self.factory = provider_patch.start()
         self.addCleanup(provider_patch.stop)

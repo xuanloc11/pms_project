@@ -35,7 +35,8 @@ class ChannelInventoryHoldTests(ChannelTestCase):
                 )
             finally:
                 event.remove(db.engine, "before_cursor_execute", record)
-            self.assertLessEqual(len(statements), 6)
+            # Two additional batched reads cover independent room rate plans.
+            self.assertLessEqual(len(statements), 8)
             return result
 
     def assert_closed(self, snapshot):

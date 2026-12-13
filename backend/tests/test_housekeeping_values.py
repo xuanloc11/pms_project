@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from flask import Flask
 
-from pms_api.housekeeping.routes import (
+from pms_api.housekeeping.application import (
     calendar_range,
     plan_generation_values,
     revision_value,

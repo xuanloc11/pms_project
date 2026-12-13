@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from pms_api.housekeeping.routes import create_shifts, shift_creation_dates
+from pms_api.housekeeping.application import create_shifts, shift_creation_dates
 from pms_api.security import ApiError
 
 
@@ -42,8 +42,8 @@ class ShiftCreationValueTests(unittest.TestCase):
                 shift_creation_dates(value, period)
             self.assertEqual(caught.exception.status, 422)
 
-    @patch("pms_api.housekeeping.routes.shift_json", side_effect=lambda row: row)
-    @patch("pms_api.housekeeping.routes.shift_values")
+    @patch("pms_api.housekeeping.application.shift_json", side_effect=lambda row: row)
+    @patch("pms_api.housekeeping.application.shift_values")
     def test_legacy_response_is_a_single_shift_and_batch_keeps_all_shared_fields(
         self, save, serialize
     ):
@@ -72,8 +72,8 @@ class ShiftCreationValueTests(unittest.TestCase):
         )
         self.assertTrue(all("period" not in call.args[1] for call in save.call_args_list))
 
-    @patch("pms_api.housekeeping.routes.shift_json", side_effect=lambda row: row)
-    @patch("pms_api.housekeeping.routes.shift_values")
+    @patch("pms_api.housekeeping.application.shift_json", side_effect=lambda row: row)
+    @patch("pms_api.housekeeping.application.shift_values")
     def test_later_overlap_stops_the_batch_and_identifies_the_conflicting_date(
         self, save, serialize
     ):
@@ -89,7 +89,7 @@ class ShiftCreationValueTests(unittest.TestCase):
         self.assertEqual(caught.exception.message["$i18n"], "hk.shiftOverlapDate")
         self.assertEqual(save.call_count, 3)
 
-    @patch("pms_api.housekeeping.routes.shift_values")
+    @patch("pms_api.housekeeping.application.shift_values")
     def test_unknown_fields_fail_before_writing_any_shift(self, save):
         with self.assertRaises(ApiError):
             create_shifts("hotel", {"date": "2026-10-17", "period": "week", "id": "existing"})

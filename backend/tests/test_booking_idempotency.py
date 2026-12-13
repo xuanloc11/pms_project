@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from sqlalchemy import func, select
 
-from pms_api.bookings import routes
+from pms_api.bookings import application as routes
 from pms_api.bookings.models import (
     BookingNote,
     Guest,

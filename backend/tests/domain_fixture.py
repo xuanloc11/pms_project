@@ -40,6 +40,9 @@ class DomainTestCase(unittest.TestCase):
             or any(overrides.intersection(u.query) for u in urls)
         ):
             raise ValueError("Domain tests require one dedicated pms_test_ database.")
+        from scripts.test_network import loopback_only
+
+        cls.enterClassContext(loopback_only())
         cls.app = create_app(
             {"APP_ENV": "testing", "DATABASE_URL": runtime, "DATABASE_MIGRATION_URL": migration},
             env_file=None,

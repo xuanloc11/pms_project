@@ -60,7 +60,9 @@ class OfflineMigrationTests(unittest.TestCase):
             self.app.extensions["sqlalchemy"].engine.dispose()
 
     def test_room_type_details_upgrade_is_nullable_and_does_not_relocate_existing_rooms(self):
-        result = self.runner.invoke(args=["db", "upgrade", "--sql", "0044_audit_ip:head"])
+        result = self.runner.invoke(
+            args=["db", "upgrade", "--sql", "0044_audit_ip:0045_room_type_details"]
+        )
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertIn("ALTER TABLE room_types ADD COLUMN floor VARCHAR(120)", result.output)
         self.assertIn("ALTER TABLE room_types ADD COLUMN bed_type_id VARCHAR(40)", result.output)

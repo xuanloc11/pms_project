@@ -135,7 +135,7 @@ class AuditIPTests(unittest.TestCase):
         with (
             app.app_context(),
             patch("pms_api.security.db.session.add"),
-            patch("pms_api.notifications.emit_audit"),
+            patch("pms_api.notifications_application.emit_audit"),
             patch("pms_api.channels.service.enqueue_audit"),
         ):
             entry = audit("tenant.updated", "tenant", "fixture", details)

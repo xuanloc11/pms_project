@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
+from pms_api.bookings.application import totals
 from pms_api.bookings.models import (
     Charge,
     LedgerEntry,
@@ -13,7 +14,6 @@ from pms_api.bookings.models import (
     ReservationNight,
     ReservationRoom,
 )
-from pms_api.bookings.routes import totals
 from pms_api.catalog.models import Master, PhysicalRoom
 from pms_api.extensions import db
 from pms_api.finance.models import CashDocument, PosInvoice, PosPayment, PosRefund
@@ -287,7 +287,7 @@ class FinancialReportsTests(DomainTestCase):
             self.assertEqual(totals(closed), (Decimal(200), Decimal(200), Decimal(0)))
             self.assertEqual(totals(in_house), (Decimal(260), Decimal(50), Decimal(210)))
             self.assertEqual(totals(future), (Decimal(200), Decimal(30), Decimal(170)))
-        with patch("pms_api.reports.routes.utcnow", return_value=self.now):
+        with patch("pms_api.reports.application.utcnow", return_value=self.now):
             response = self.request("get", "/reports/financial?start=2026-10-03&end=2026-10-05")
         self.assertEqual(response.status_code, 200, response.json)
         result = response.json
@@ -334,7 +334,7 @@ class FinancialReportsTests(DomainTestCase):
             room.condition = "dirty"
             db.session.commit()
         client, headers = self.login("frontdesk@test.local")
-        with patch("pms_api.reports.routes.utcnow", return_value=self.now):
+        with patch("pms_api.reports.application.utcnow", return_value=self.now):
             response = self.request(
                 "get", "/reports/dashboard?date=2026-10-04", client=client, headers=headers
             )
@@ -404,7 +404,7 @@ class FinancialReportsTests(DomainTestCase):
                 )
             )
             db.session.commit()
-        with patch("pms_api.reports.routes.utcnow", return_value=self.now):
+        with patch("pms_api.reports.application.utcnow", return_value=self.now):
             response = self.request("get", "/reports/financial?start=2026-10-03&end=2026-10-04")
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(response.json["summary"]["realizedRevenue"], "0.1234")

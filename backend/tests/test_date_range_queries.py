@@ -12,16 +12,23 @@ from sqlalchemy.sql import operators, visitors
 from sqlalchemy.sql.elements import BinaryExpression
 
 from common import ApiError, RequestData
-from pms_api.admin import channex_insights
-from pms_api.admin import routes as admin
-from pms_api.catalog import routes as catalog
-from pms_api.channels import history, preview
-from pms_api.finance import commissions
-from pms_api.finance import routes as finance
-from pms_api.housekeeping.routes import calendar_range
-from pms_api.inventory import routes as inventory
-from pms_api.reports.routes import report_period
-from pms_api.saas_billing import routes as billing
+from pms_api.admin import application as admin
+from pms_api.admin import channex_insights as channex_insights_http
+from pms_api.admin import channex_insights_application as channex_insights
+from pms_api.catalog import application as catalog
+from pms_api.catalog import routes as catalog_http
+from pms_api.channels import history_application as history
+from pms_api.channels import preview as preview_http
+from pms_api.channels import preview_application as preview
+from pms_api.finance import application as finance
+from pms_api.finance import commissions as commissions_http
+from pms_api.finance import commissions_application as commissions
+from pms_api.finance import routes as finance_http
+from pms_api.housekeeping.application import calendar_range
+from pms_api.inventory import application as inventory
+from pms_api.inventory import routes as inventory_http
+from pms_api.reports.application import report_period
+from pms_api.saas_billing import application as billing
 
 START, END = "2026-11-01", "2026-12-01"
 START_DAY, END_DAY = date(2026, 11, 1), date(2026, 12, 1)
@@ -125,8 +132,8 @@ class DateRangeQueryTests(unittest.TestCase):
     def test_rates_and_availability_keep_the_end_date_exclusive(self):
         room = SimpleNamespace(id="room-type", base_price=Decimal(100))
         for view, key in (
-            (catalog.RatesRouteView, "rates"),
-            (catalog.AvailabilityRouteView, "availability"),
+            (catalog_http.RatesRouteView, "rates"),
+            (catalog_http.AvailabilityRouteView, "availability"),
         ):
             for query in queries():
                 with (
@@ -135,7 +142,7 @@ class DateRangeQueryTests(unittest.TestCase):
                     patch.object(catalog, "db") as database,
                     patch.object(catalog, "capacity_for", return_value=2),
                 ):
-                    database.session.scalars.side_effect = [[room], [], []]
+                    database.session.scalars.side_effect = [[room], [], [], []]
                     result = view.dispatch_request.__wrapped__("hotel")[key]
                 self.assertEqual(len(result), 30)
                 self.assertEqual((result[0]["date"], result[-1]["date"]), (START, "2026-11-30"))
@@ -149,7 +156,7 @@ class DateRangeQueryTests(unittest.TestCase):
             ):
                 database.session.scalar.return_value = 0
                 database.session.scalars.return_value = []
-                inventory.ListDocumentsView.dispatch_request.__wrapped__("hotel")
+                inventory_http.ListDocumentsView.dispatch_request.__wrapped__("hotel")
                 self.assert_sql_bounds(
                     database.session.scalar.call_args.args[0], START_DAY, END_DAY, operators.le
                 )
@@ -157,7 +164,7 @@ class DateRangeQueryTests(unittest.TestCase):
                 self.app.test_request_context(query_string=query),
                 patch.object(inventory, "stock_report", return_value={"rows": []}) as stock_report,
             ):
-                inventory.GetStockView.dispatch_request.__wrapped__("hotel")
+                inventory_http.GetStockView.dispatch_request.__wrapped__("hotel")
                 stock_report.assert_called_once_with("hotel", None, START_DAY, END_DAY)
 
     def test_cashbook_uses_inclusive_canonical_bounds_and_keeps_opening_balance(self):
@@ -181,7 +188,7 @@ class DateRangeQueryTests(unittest.TestCase):
             ):
                 g.tenant = SimpleNamespace(settings={"currency": "VND"})
                 database.session.scalars.side_effect = [rows, [], []]
-                result = finance.CashbookView.dispatch_request.__wrapped__("hotel")
+                result = finance_http.CashbookView.dispatch_request.__wrapped__("hotel")
             self.assertEqual(result["ledger"], [{"date": END}, {"date": START}])
             self.assertEqual(
                 result["summary"],
@@ -212,7 +219,7 @@ class DateRangeQueryTests(unittest.TestCase):
                     SimpleNamespace(one=lambda: (0, Decimal(0), Decimal(0))),
                     [],
                 ]
-                commissions.ListCommissionsView.dispatch_request.__wrapped__("hotel")
+                commissions_http.ListCommissionsView.dispatch_request.__wrapped__("hotel")
                 self.assert_sql_bounds(
                     database.session.execute.call_args_list[0].args[0],
                     START_DAY,
@@ -264,7 +271,7 @@ class DateRangeQueryTests(unittest.TestCase):
                     return_value={"roomTypes": [], "ratePlans": []},
                 ),
             ):
-                result = channex_insights.RemoteInventoryView.dispatch_request.__wrapped__(
+                result = channex_insights_http.RemoteInventoryView.dispatch_request.__wrapped__(
                     property_id
                 )
             self.assertEqual(len(result["dates"]), 31)
@@ -295,7 +302,7 @@ class DateRangeQueryTests(unittest.TestCase):
                 database.session.scalars.return_value = []
                 database.session.execute.return_value.all.return_value = []
                 database.session.scalar.return_value = False
-                result = preview.AriPreviewView.dispatch_request.__wrapped__("hotel")
+                result = preview_http.AriPreviewView.dispatch_request.__wrapped__("hotel")
                 snapshot.assert_called_once_with(
                     "hotel", saved, client.return_value, {"start": START, "end": END}
                 )

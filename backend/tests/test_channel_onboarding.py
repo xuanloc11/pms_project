@@ -203,6 +203,10 @@ class ExistingBookingRequestTests(TenantRemoteChannelFixture):
         self.assertEqual(denied.status_code, 403, denied.json)
 
     def test_uncertain_activation_keeps_inventory_blocked_after_rollback(self):
+        # Generic adapters retain the conservative invalidation path; Booking.com
+        # has stricter gates and durable activation recovery in test_channel_workflow.
+        self.channel["attributes"]["channel"] = "Agoda"
+        self.descriptor["code"] = "Agoda"
         with self.app.app_context():
             set_context(self.owner_id, self.tenant_id)
             row = db.session.scalar(select(ChannelConnection))

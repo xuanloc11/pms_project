@@ -175,10 +175,12 @@ class CashbookCategoryTests(DomainTestCase):
 
     def test_document_link_preserves_history_after_a_timezone_date_change(self):
         today = date.today()
-        with patch("pms_api.finance.routes.local_date", return_value=today + timedelta(days=1)):
+        with patch(
+            "pms_api.finance.application.local_date", return_value=today + timedelta(days=1)
+        ):
             created = self.cash()
         self.assertEqual(created.status_code, 201, created.json)
-        with patch("pms_api.finance.routes.local_date", return_value=today):
+        with patch("pms_api.finance.application.local_date", return_value=today):
             self.assertEqual(self.request("get", "/cashbook").json["ledger"], [])
             linked = self.request("get", "/cashbook?documentId=" + created.json["id"]).json
             self.assertEqual(len(linked["ledger"]), 1)

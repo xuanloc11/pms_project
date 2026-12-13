@@ -8,7 +8,9 @@ from flask import Flask
 from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql
 
-from pms_api.admin import customers, routes
+from pms_api.admin import application as routes
+from pms_api.admin import customers
+from pms_api.admin import routes as routes_http
 from pms_api.core_models import Tenant, TenantUser, User
 from pms_api.extensions import db
 from pms_api.security import ApiError, set_context
@@ -42,14 +44,17 @@ class CustomerOwnerEligibilityTests(unittest.TestCase):
             self.assertRaises(ApiError) as caught,
         ):
             database.session.scalar.side_effect = [owner, None]
-            routes.CreateTenantView.dispatch_request.__wrapped__()
+            routes_http.CreateTenantView.dispatch_request.__wrapped__()
         self.assertEqual((caught.exception.status, caught.exception.code), (422, "invalid_owner"))
         database.session.add.assert_not_called()
         database.session.flush.assert_not_called()
         database.session.execute.assert_not_called()
         membership_query = database.session.scalar.call_args_list[1].args[0]
         compiled = membership_query.compile(dialect=postgresql.dialect())
-        self.assertIn("FOR UPDATE", str(compiled))
+        # SaaS may read, but cannot acquire an UPDATE lock on another hotel's grant.
+        self.assertNotIn("FOR UPDATE", str(compiled))
+        user_query = database.session.scalar.call_args_list[0].args[0]
+        self.assertIn("FOR UPDATE", str(user_query.compile(dialect=postgresql.dialect())))
         self.assertIn("tenant_users.active IS true", str(compiled))
         self.assertIn("HOTEL_OWNER", compiled.params.values())
         self.assertIn(owner.id, compiled.params.values())
@@ -65,7 +70,7 @@ class CustomerOwnerEligibilityTests(unittest.TestCase):
                 database.session.scalar.return_value = SimpleNamespace(
                     id="account", active=active, global_role=role
                 )
-                routes.CreateTenantView.dispatch_request.__wrapped__()
+                routes_http.CreateTenantView.dispatch_request.__wrapped__()
             self.assertEqual(
                 (caught.exception.status, caught.exception.code), (422, "invalid_owner")
             )
@@ -87,7 +92,7 @@ class CustomerOwnerEligibilityTests(unittest.TestCase):
             patch.object(routes, "new_user") as create_user,
         ):
             database.session.scalar.side_effect = [owner, "active-owner-membership"]
-            response, status = routes.CreateTenantView.dispatch_request.__wrapped__()
+            response, status = routes_http.CreateTenantView.dispatch_request.__wrapped__()
         self.assertEqual((status, response.json), (201, {"id": tenant.id}))
         create_user.assert_not_called()
         granted = next(
@@ -110,7 +115,7 @@ class CustomerOwnerEligibilityTests(unittest.TestCase):
             patch.object(routes, "audit"),
             patch.object(routes, "new_user", return_value=owner) as create_user,
         ):
-            _, status = routes.CreateTenantView.dispatch_request.__wrapped__()
+            _, status = routes_http.CreateTenantView.dispatch_request.__wrapped__()
         self.assertEqual(status, 201)
         create_user.assert_called_once_with({"name": "Hotel", "ownerName": "Owner"}, prefix="owner")
         database.session.scalar.assert_not_called()
@@ -217,7 +222,7 @@ class CustomerAccountTests(DomainTestCase):
 
     def test_search_returns_at_most_twenty_matches(self):
         with self.app.app_context():
-            set_context(is_system=True)
+            set_context(is_system=True, is_service=True)
             password_hash = db.session.get(User, self.owner_id).password_hash
             for index in range(25):
                 user = User(
@@ -265,7 +270,7 @@ class CustomerAccountTests(DomainTestCase):
 
     def test_revoked_owner_and_unassigned_accounts_cannot_be_promoted_during_hotel_creation(self):
         with self.app.app_context():
-            set_context(is_system=True)
+            set_context(is_system=True, is_service=True)
             db.session.add(
                 TenantUser(
                     tenant_id=self.other_tenant_id,
@@ -301,7 +306,7 @@ class CustomerAccountTests(DomainTestCase):
 
     def test_owner_with_another_staff_membership_can_manage_a_new_hotel(self):
         with self.app.app_context():
-            set_context(is_system=True)
+            set_context(is_system=True, is_service=True)
             db.session.add(
                 TenantUser(
                     tenant_id=self.other_tenant_id,
@@ -318,7 +323,7 @@ class CustomerAccountTests(DomainTestCase):
         created = self.create({"name": "Another hotel", "ownerUserId": self.owner_id})
         self.assertEqual(created.status_code, 201, created.json)
         with self.app.app_context():
-            set_context(is_system=True)
+            set_context(is_system=True, is_service=True)
             membership = db.session.scalar(
                 select(TenantUser).where(
                     TenantUser.user_id == self.owner_id,

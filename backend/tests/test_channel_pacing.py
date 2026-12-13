@@ -73,9 +73,9 @@ class ChannelPacingTests(ChannelTestCase):
         self.assertEqual(self.run_jobs(10), 1)
         self.assertEqual(self.saved(first)[:2], ("succeeded", 1))
         self.assertEqual(self.saved(second)[:2], ("queued", 0))
-        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=7))
+        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=13))
         third = self.queue()
-        self.now += timedelta(seconds=6)
+        self.now += timedelta(seconds=12)
         self.assertEqual(self.run_jobs(10), 0)
         self.now += timedelta(seconds=1)
         self.assertEqual(self.run_jobs(10), 1)
@@ -177,7 +177,7 @@ with app.app_context(), patch("pms_api.channels.service.utcnow", return_value=da
         self.provider.push_restrictions.side_effect = ProviderError("provider_rejected")
         self.assertEqual(self.run_jobs(10), 1)
         self.assertEqual(self.saved(first)[:2], ("failed", 1))
-        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=7))
+        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=13))
         self.assertEqual(self.saved(second)[:2], ("queued", 0))
         with self.app.app_context():
             set_context(self.owner_id, self.tenant_id)
@@ -237,10 +237,10 @@ with app.app_context(), patch("pms_api.channels.service.utcnow", return_value=da
             db.session.commit()
         paused = self.queue("pause_mapping", {"mappingId": mapping_id})
         self.assertEqual(self.run_jobs(10), 0)
-        self.now += timedelta(seconds=7)
+        self.now += timedelta(seconds=13)
         self.assertEqual(self.run_jobs(10), 1)
         self.assertEqual(self.saved(paused)[:2], ("succeeded", 1))
-        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=7))
+        self.assertEqual(self.cooldown(), self.now + timedelta(seconds=13))
         values = self.provider.push_availability.call_args.args[0]
         self.assertTrue(all(value["availability"] == 0 for value in values))
 

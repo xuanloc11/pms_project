@@ -41,7 +41,10 @@ class BusinessReportTests(DomainTestCase):
                 setattr(row, field, value)
             db.session.commit()
 
-    @patch("pms_api.reports.routes.utcnow", return_value=datetime(2026, 10, 5, tzinfo=timezone.utc))
+    @patch(
+        "pms_api.reports.application.utcnow",
+        return_value=datetime(2026, 10, 5, tzinfo=timezone.utc),
+    )
     def test_source_room_and_room_type_preserve_money_currency_dates_and_tenant(self, _clock):
         self.seed_stay("served", status="CHECKED_OUT", price="100.1250")
         self.seed_stay("forecast", price="20.2500")

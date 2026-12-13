@@ -1,7 +1,7 @@
 import unittest
 
 from pms_api.admin.customers import client_values, hotel_currency
-from pms_api.auth.routes import validate_email
+from pms_api.auth.application import validate_email
 from pms_api.security import ApiError
 
 

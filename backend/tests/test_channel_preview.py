@@ -23,7 +23,9 @@ class ChannelPreviewTests(ChannelTestCase):
             db.session.flush()
             return result
 
-        with patch("pms_api.channels.preview.service.ari_snapshot", side_effect=change_mapping):
+        with patch(
+            "pms_api.channels.preview_application.service.ari_snapshot", side_effect=change_mapping
+        ):
             response = self.request("get", "/channels/ari-preview?start=2030-01-01&end=2030-01-03")
         self.assertEqual(response.status_code, 409, response.json)
         self.assertEqual(response.json["error"]["code"], "channel_snapshot_changed")

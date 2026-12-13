@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from pms_api.housekeeping.routes import plan_day_values, validate_plan_days
+from pms_api.housekeeping.application import plan_day_values, validate_plan_days
 from pms_api.security import ApiError
 
 
@@ -60,7 +60,7 @@ class DailyPlanValueTests(unittest.TestCase):
                 self.parse(rows)
             self.assertEqual(caught.exception.status, 422)
 
-    @patch("pms_api.housekeeping.routes.db")
+    @patch("pms_api.housekeeping.application.db")
     def test_explicit_shifts_must_match_day_owner_active_state_and_tenant_lookup(self, database):
         plans = {self.day: {"room_ids": None, "shifts": {"a": "s", "b": None}}}
         good = {"id": "s", "staff_id": "a", "date": self.day, "active": True}
@@ -79,7 +79,7 @@ class DailyPlanValueTests(unittest.TestCase):
                 validate_plan_days("hotel", plans)
             self.assertEqual(caught.exception.status, 422)
 
-    @patch("pms_api.housekeeping.routes.db")
+    @patch("pms_api.housekeeping.application.db")
     def test_rooms_must_exist_in_this_tenant_and_be_active_without_maintenance_or_inspection(
         self, database
     ):
