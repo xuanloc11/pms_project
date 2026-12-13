@@ -38,6 +38,10 @@ async function withPage(file, overrides, check) {
       tools.act(async () =>
         form.dispatchEvent(new tools.window.Event('submit', { bubbles: true, cancelable: true })),
       )
+    const popupTrigger = [...view.container.querySelectorAll('button')].find((button) =>
+      ['Sửa giá', 'Cập nhật tỷ giá'].includes(button.textContent.trim()),
+    )
+    if (popupTrigger) await tools.click(popupTrigger)
     await check({ ...tools, ...view, submit })
   })
 }
