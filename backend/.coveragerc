@@ -1,0 +1,9 @@
+[run]
+branch = True
+parallel = True
+data_file = .test-results/.coverage
+source = pms_api,common
+omit = */tests/*
+
+[report]
+show_missing = True

@@ -53,3 +53,9 @@ README-VI.md
 /submission/ai-usage-log
 /submission
 /tasks
+
+# Browser acceptance evidence (generated locally)
+/frontend/test-results/
+/frontend/playwright-report/
+
+/backend/.test-results/

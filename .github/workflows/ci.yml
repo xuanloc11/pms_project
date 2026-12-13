@@ -33,14 +33,16 @@ jobs:
           python -m pip --python "$RUNNER_TEMP/pms-audit/bin/python" install --require-hashes --only-binary=:all: -r requirements-audit.txt
       - name: Audit Python application and audit-tool dependencies
         run: |
-          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements-dev.txt
-          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements-audit.txt
+          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements.txt -r requirements-dev.txt
+          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements-installer.txt -r requirements-audit.txt
       - name: Install application dependencies with verified hashes
         run: |
           python -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
       - run: python -m pip check
       - run: python -m ruff format --check .
       - run: python -m ruff check .
+      - name: Unit and isolated AI HTTP tests without PostgreSQL
+        run: python scripts/run_unit_tests.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24.18.0'
@@ -66,8 +68,20 @@ jobs:
           curl --silent --show-error --fail --retry 10 --retry-delay 1 --retry-connrefused \
             --connect-timeout 1 --max-time 2 --header 'user-api-key: fixture-api-key' \
             http://127.0.0.1:49123/api/v1/bookings/00000000-0000-0000-0000-000000000004 > /dev/null
+      - name: Start local Channex rate safety simulation
+        shell: bash
+        run: |
+          PORT=49124 node ../postman/mocks/channex-rate-safety.js > "$RUNNER_TEMP/channex-rate-simulation.log" 2>&1 &
+          echo "CHANNEX_RATE_SIMULATION_PID=$!" >> "$GITHUB_ENV"
+          echo "CHANNEX_RATE_SIMULATION_URL=http://127.0.0.1:49124" >> "$GITHUB_ENV"
+          curl --silent --show-error --fail --retry 10 --retry-delay 1 --retry-connrefused \
+            --connect-timeout 1 --max-time 2 --header 'user-api-key: fixture-api-key' \
+            http://127.0.0.1:49124/ok/api/v1/_test/state > /dev/null
       - name: Migrations, non-superuser RLS and required domain tests
         run: python scripts/ci_database.py
+      - name: Stop local Channex rate safety simulation
+        if: always() && env.CHANNEX_RATE_SIMULATION_PID != ''
+        run: kill "$CHANNEX_RATE_SIMULATION_PID"
       - name: Stop local Channex HTTP simulation
         if: always() && env.CHANNEX_SIMULATION_PID != ''
         run: kill "$CHANNEX_SIMULATION_PID"
@@ -101,3 +115,30 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14.6'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.18.0'
+      - name: Prepare isolated backend test runtime
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/python -m pip install --require-hashes --only-binary=:all: -r backend/requirements-installer.txt
+          backend/.venv/bin/python -m pip install --require-hashes --only-binary=:all: -r backend/requirements-dev.txt
+      - name: Install browser dependencies
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run test:browser:install -- --with-deps
+      - name: Browser acceptance against disposable SQLite and synthetic AI
+        working-directory: frontend
+        run: npm run test:browser
