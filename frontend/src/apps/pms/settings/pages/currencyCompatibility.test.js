@@ -146,6 +146,11 @@ test('exchange rates offer every supported foreign code while preserving eight d
     const view = await mount(
       React.createElement(PmsContext.Provider, { value }, React.createElement(ExchangeRates)),
     )
+    await click(
+      [...view.container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Cập nhật tỷ giá',
+      ),
+    )
     const select = view.container.querySelector('select')
     assert.equal(select.options.length, 19)
     assert.ok(![...select.options].some((option) => option.value === 'JPY'))
