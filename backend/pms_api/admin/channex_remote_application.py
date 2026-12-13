@@ -8,11 +8,10 @@ from sqlalchemy import select
 
 from pms_api.auth.application import validate_email
 from pms_api.catalog.application import money_value
-from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..channels.access import authorize_channel_support
-from ..channels.client import ProviderError, remote_id
+from ..channels.client import ChannexClient, ProviderError, remote_id
 from ..channels.credentials import load_credentials, valid_secret
 from ..channels.models import ChannelConnection, ChannelMapping
 from ..channels.service import (
@@ -25,11 +24,7 @@ from ..channels.service import (
 from ..core_models import Tenant
 from ..currencies import is_hotel_currency
 from ..extensions import db
-from ..security import (
-    ApiError,
-    audit,
-    set_context,
-)
+from ..security import ApiError, audit, set_context
 from ..subscriptions import lock_tenant
 from ..validation import phone_value
 
@@ -85,7 +80,6 @@ def hotel_access(tenant_id, action):
 def authorize_remote_property(client, property_id):
     environment = getattr(client, "_pms_environment", None)
     if not isinstance(environment, str):
-        # Channel routes construct their client after tenant or support authorization.
         return
     action = client._pms_action
     account_tenant = client._pms_tenant_id
@@ -132,11 +126,11 @@ def account_client(account_id, *, action=None):
             raise ApiError(404, "channex_account_not_found", "Không tìm thấy nguồn Channex này.")
         if not valid_secret(key):
             raise ProviderError("credentials_unavailable")
-        client = channel_adapter(environment, key)
+        client = ChannexClient(environment, key)
         client._pms_environment = environment
         client._pms_action = action
         client._pms_tenant_id = account_tenant
-        return environment, client
+        return (environment, client)
     except ProviderError as error:
         provider_error(error)
 
@@ -144,47 +138,50 @@ def account_client(account_id, *, action=None):
 def read_page(result, page, limit=PAGE_SIZE):
     if not isinstance(result, dict):
         raise ProviderError("provider_invalid_response")
-    rows, meta = result.get("data"), result.get("meta")
+    rows, meta = (result.get("data"), result.get("meta"))
     if not isinstance(meta, dict) or not isinstance(rows, list):
         raise ProviderError("provider_invalid_response")
-    total, actual_page, actual_limit = meta.get("total"), meta.get("page"), meta.get("limit")
+    total, actual_page, actual_limit = (meta.get("total"), meta.get("page"), meta.get("limit"))
     if (
         type(total) is not int
         or not 0 <= total <= 2**31 - 1
         or type(actual_page) is not int
-        or actual_page != page
-        or type(actual_limit) is not int
-        or actual_limit != limit
-        or len(rows) != min(limit, max(0, total - (page - 1) * limit))
+        or (actual_page != page)
+        or (type(actual_limit) is not int)
+        or (actual_limit != limit)
+        or (len(rows) != min(limit, max(0, total - (page - 1) * limit)))
     ):
         raise ProviderError("provider_invalid_response")
     _catalog_index(rows)
-    return rows, {
-        "page": page,
-        "pageSize": limit,
-        "totalItems": total,
-        "totalPages": (total + limit - 1) // limit,
-    }
+    return (
+        rows,
+        {
+            "page": page,
+            "pageSize": limit,
+            "totalItems": total,
+            "totalPages": (total + limit - 1) // limit,
+        },
+    )
 
 
 def property_values(entity):
     if (
         not isinstance(entity, dict)
         or entity.get("type") not in ("property", "properties")
-        or not isinstance(entity.get("attributes"), dict)
+        or (not isinstance(entity.get("attributes"), dict))
     ):
         raise ProviderError("provider_invalid_response")
-    identifier, attributes = remote_id(entity.get("id")), entity["attributes"]
-    title, currency = attributes.get("title"), attributes.get("currency")
+    identifier, attributes = (remote_id(entity.get("id")), entity["attributes"])
+    title, currency = (attributes.get("title"), attributes.get("currency"))
     if (
         not isinstance(title, str)
         or not title.strip()
         or len(title) > 500
-        or not isinstance(currency, str)
-        or len(currency) != 3
-        or not currency.isascii()
-        or not currency.isalpha()
-        or not currency.isupper()
+        or (not isinstance(currency, str))
+        or (len(currency) != 3)
+        or (not currency.isascii())
+        or (not currency.isalpha())
+        or (not currency.isupper())
     ):
         raise ProviderError("provider_invalid_response")
     values = {"id": identifier, "name": title, "currency": currency}
@@ -199,8 +196,8 @@ def property_values(entity):
                 and (
                     len(value) != 2
                     or not value.isascii()
-                    or not value.isalpha()
-                    or not value.isupper()
+                    or (not value.isalpha())
+                    or (not value.isupper())
                 )
             )
         ):
@@ -250,19 +247,149 @@ def property_json(entity, environment):
 
 def query_values(allowed):
     if set(runtime().request.args) - allowed or any(
-        len(runtime().request.args.getlist(key)) != 1 for key in runtime().request.args
+        (len(runtime().request.args.getlist(key)) != 1 for key in runtime().request.args)
     ):
         raise ApiError(422, "invalid_query", "Tham số yêu cầu không hợp lệ.")
     return runtime().request.args
 
 
 def page_number(value):
-    if not isinstance(value, str) or not value.isascii() or not value.isdigit() or len(value) > 10:
+    if (
+        not isinstance(value, str)
+        or not value.isascii()
+        or (not value.isdigit())
+        or (len(value) > 10)
+    ):
         raise ApiError(422, "invalid_page", "Số trang Channex không hợp lệ.")
     page = int(value)
     if not 1 <= page <= 2**31 - 1:
         raise ApiError(422, "invalid_page", "Số trang Channex không hợp lệ.")
     return page
+
+
+def property_input():
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
+    query_values(set())
+    data = runtime().payload()
+    required = {"accountId", "name", "currency", "timezone"}
+    optional = {"country", "city", "address", "email", "phone"}
+    if required - data.keys() or data.keys() - required - optional:
+        raise ApiError(
+            422, "invalid_channex_payload", "Các trường tạo khách sạn Channex không hợp lệ."
+        )
+    account = data["accountId"]
+    if not isinstance(account, str) or account not in MANAGER_KEYS:
+        raise ApiError(
+            422,
+            "channex_system_account_required",
+            "Chọn tài khoản Channex hệ thống có quyền tạo khách sạn.",
+        )
+    values = {"property_type": "hotel"}
+    fields = (
+        ("name", "title", 255),
+        ("currency", "currency", 3),
+        ("timezone", "timezone", 100),
+        ("country", "country", 2),
+        ("city", "city", 255),
+        ("address", "address", 255),
+        ("email", "email", 254),
+        ("phone", "phone", 32),
+    )
+    for source, target, maximum in fields:
+        if source not in data:
+            continue
+        value = data[source]
+        if (
+            not isinstance(value, str)
+            or len(value.strip()) > maximum
+            or any((ord(c) < 32 or 127 <= ord(c) <= 159 for c in value))
+        ):
+            raise ApiError(
+                422, "invalid_channex_property", "Thông tin khách sạn Channex không hợp lệ."
+            )
+        value = value.strip()
+        if not value:
+            if source in required:
+                raise ApiError(
+                    422, "invalid_channex_property", "Nhập tên, tiền tệ và múi giờ khách sạn."
+                )
+            continue
+        if source == "currency" and (not is_hotel_currency(value)):
+            raise ApiError(422, "invalid_channex_currency", "Tiền tệ không được hỗ trợ.")
+        if source == "country" and (
+            len(value) != 2 or not value.isascii() or (not value.isalpha()) or (not value.isupper())
+        ):
+            raise ApiError(422, "invalid_channex_country", "Mã quốc gia cần 2 chữ cái viết hoa.")
+        if source == "timezone":
+            try:
+                ZoneInfo(value)
+            except ZoneInfoNotFoundError, ValueError:
+                raise ApiError(422, "invalid_channex_timezone", "Múi giờ không hợp lệ.") from None
+        if source == "phone":
+            value = phone_value(value)
+        values[target] = validate_email(value) if source == "email" else value
+    return (account, values)
+
+
+def property_mappings(environment, property_id):
+    return list(
+        db.session.scalars(
+            select(ChannelMapping)
+            .join(ChannelConnection, ChannelConnection.tenant_id == ChannelMapping.tenant_id)
+            .where(
+                ChannelConnection.environment == environment,
+                ChannelConnection.property_id == property_id,
+            )
+        )
+    )
+
+
+def lock_linked_property(environment, property_id):
+    tenant_id = db.session.scalar(
+        select(ChannelConnection.tenant_id).where(
+            ChannelConnection.environment == environment,
+            ChannelConnection.property_id == property_id,
+        )
+    )
+    if tenant_id:
+        lock_tenant(tenant_id)
+
+
+def mutation_input(fields):
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
+    query_values(set())
+    data = runtime().payload()
+    if set(data) != {"accountId", "name", *fields}:
+        raise ApiError(422, "invalid_channex_payload", "Các trường chỉnh sửa Channex không hợp lệ.")
+    name = data["name"]
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name.strip()) > 255
+        or any((ord(c) < 32 for c in name))
+    ):
+        raise ApiError(422, "invalid_channex_name", "Tên phải có 1–255 ký tự.")
+    data["name"] = name.strip()
+    return data
+
+
+def input_id(value):
+    try:
+        return remote_id(value)
+    except ProviderError:
+        raise ApiError(422, "invalid_channex_id", "Mã Channex phải là UUID hợp lệ.") from None
+
+
+def room_json(entity, property_id, currency):
+    return catalog_values([entity], [], property_id, currency, remote_view=True)["roomTypes"][0]
+
+
+def rate_json(entity, room, property_id, currency):
+    return catalog_values([room], [entity], property_id, currency, remote_view=True)["ratePlans"][0]
 
 
 def handle_remote_accounts():
@@ -298,7 +425,7 @@ def handle_remote_accounts():
             configured = valid_secret(load_credentials(connection).get("apiKey"))
             error_code = None if configured else "credentials_unavailable"
         except ProviderError as error:
-            configured, error_code = False, error.code
+            configured, error_code = (False, error.code)
         accounts.append(
             {
                 "id": "hotel:" + connection.tenant_id,
@@ -343,81 +470,19 @@ def handle_remote_properties():
         provider_error(error)
 
 
-def property_input():
-    query_values(set())
-    data = runtime().payload()
-    required = {"accountId", "name", "currency", "timezone"}
-    optional = {"country", "city", "address", "email", "phone"}
-    if required - data.keys() or data.keys() - required - optional:
-        raise ApiError(
-            422, "invalid_channex_payload", "Các trường tạo khách sạn Channex không hợp lệ."
-        )
-    account = data["accountId"]
-    if not isinstance(account, str) or account not in MANAGER_KEYS:
-        raise ApiError(
-            422,
-            "channex_system_account_required",
-            "Chọn tài khoản Channex hệ thống có quyền tạo khách sạn.",
-        )
-    values = {"property_type": "hotel"}
-    fields = (
-        ("name", "title", 255),
-        ("currency", "currency", 3),
-        ("timezone", "timezone", 100),
-        ("country", "country", 2),
-        ("city", "city", 255),
-        ("address", "address", 255),
-        ("email", "email", 254),
-        ("phone", "phone", 32),
-    )
-    for source, target, maximum in fields:
-        if source not in data:
-            continue
-        value = data[source]
-        if (
-            not isinstance(value, str)
-            or len(value.strip()) > maximum
-            or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in value)
-        ):
-            raise ApiError(
-                422, "invalid_channex_property", "Thông tin khách sạn Channex không hợp lệ."
-            )
-        value = value.strip()
-        if not value:
-            if source in required:
-                raise ApiError(
-                    422, "invalid_channex_property", "Nhập tên, tiền tệ và múi giờ khách sạn."
-                )
-            continue
-        if source == "currency" and not is_hotel_currency(value):
-            raise ApiError(422, "invalid_channex_currency", "Tiền tệ không được hỗ trợ.")
-        if source == "country" and (
-            len(value) != 2 or not value.isascii() or not value.isalpha() or not value.isupper()
-        ):
-            raise ApiError(422, "invalid_channex_country", "Mã quốc gia cần 2 chữ cái viết hoa.")
-        if source == "timezone":
-            try:
-                ZoneInfo(value)
-            except ZoneInfoNotFoundError, ValueError:
-                raise ApiError(422, "invalid_channex_timezone", "Múi giờ không hợp lệ.") from None
-        if source == "phone":
-            value = phone_value(value)
-        values[target] = validate_email(value) if source == "email" else value
-    return account, values
-
-
 def handle_save_remote_property():
     account, values = property_input()
     environment, client = account_client(account)
     try:
-        # shortcut: Channex property creation has no idempotency key; reload before retrying an uncertain write.
         value = property_values(client.create_property(values))
         if any(
-            value[field] != values[source]
-            for field, source in (
-                ("name", "title"),
-                ("currency", "currency"),
-                ("timezone", "timezone"),
+            (
+                value[field] != values[source]
+                for field, source in (
+                    ("name", "title"),
+                    ("currency", "currency"),
+                    ("timezone", "timezone"),
+                )
             )
         ):
             raise ProviderError("provider_invalid_response")
@@ -428,7 +493,7 @@ def handle_save_remote_property():
             value["id"],
             {"environment": environment},
         )
-        return {"environment": environment, "property": value}, 201
+        return ({"environment": environment, "property": value}, 201)
     except ProviderError as error:
         provider_error(error, mutation=True)
 
@@ -440,73 +505,28 @@ def handle_remote_catalog(property_id):
         entity = verify_property(client, property_id)
         value = property_json(entity, environment)
         catalog = catalog_options(
-            SimpleNamespace(property_id=value["id"]),
-            client,
-            value["currency"],
-            remote_view=True,
+            SimpleNamespace(property_id=value["id"]), client, value["currency"], remote_view=True
         )
-        mapped = {row.remote_room_type_id for row in property_mappings(environment, value["id"])}
+        mappings = property_mappings(environment, value["id"])
+        mapped = {row.remote_room_type_id for row in mappings}
         for room in catalog["roomTypes"]:
             room["mapped"] = room["id"] in mapped
+        for plan in catalog["ratePlans"]:
+            plan["pricingEditable"] = (
+                plan["editable"]
+                and plan["supported"]
+                and any(
+                    (
+                        row.remote_rate_plan_id == plan["id"]
+                        and row.active
+                        and (not row.pause_requested)
+                        for row in mappings
+                    )
+                )
+            )
         return {"environment": environment, "property": value, **catalog}
     except ProviderError as error:
         provider_error(error)
-
-
-def property_mappings(environment, property_id):
-    return list(
-        db.session.scalars(
-            select(ChannelMapping)
-            .join(ChannelConnection, ChannelConnection.tenant_id == ChannelMapping.tenant_id)
-            .where(
-                ChannelConnection.environment == environment,
-                ChannelConnection.property_id == property_id,
-            )
-        )
-    )
-
-
-def lock_linked_property(environment, property_id):
-    tenant_id = db.session.scalar(
-        select(ChannelConnection.tenant_id).where(
-            ChannelConnection.environment == environment,
-            ChannelConnection.property_id == property_id,
-        )
-    )
-    if tenant_id:
-        lock_tenant(tenant_id)
-
-
-def mutation_input(fields):
-    query_values(set())
-    data = runtime().payload()
-    if set(data) != {"accountId", "name", *fields}:
-        raise ApiError(422, "invalid_channex_payload", "Các trường chỉnh sửa Channex không hợp lệ.")
-    name = data["name"]
-    if (
-        not isinstance(name, str)
-        or not name.strip()
-        or len(name.strip()) > 255
-        or any(ord(c) < 32 for c in name)
-    ):
-        raise ApiError(422, "invalid_channex_name", "Tên phải có 1–255 ký tự.")
-    data["name"] = name.strip()
-    return data
-
-
-def input_id(value):
-    try:
-        return remote_id(value)
-    except ProviderError:
-        raise ApiError(422, "invalid_channex_id", "Mã Channex phải là UUID hợp lệ.") from None
-
-
-def room_json(entity, property_id, currency):
-    return catalog_values([entity], [], property_id, currency, remote_view=True)["roomTypes"][0]
-
-
-def rate_json(entity, room, property_id, currency):
-    return catalog_values([room], [entity], property_id, currency, remote_view=True)["ratePlans"][0]
 
 
 def handle_save_remote_room_type(property_id, room_type_id=None):
@@ -534,10 +554,12 @@ def handle_save_remote_room_type(property_id, room_type_id=None):
             if old_value["id"] != identifier:
                 raise ProviderError("provider_invalid_response")
             mapped = any(
-                row.remote_room_type_id == identifier
-                for row in property_mappings(environment, prop["id"])
+                (
+                    row.remote_room_type_id == identifier
+                    for row in property_mappings(environment, prop["id"])
+                )
             )
-            if mapped and any(old_value[source] != data[source] for source, _, _, _ in fields):
+            if mapped and any((old_value[source] != data[source] for source, _, _, _ in fields)):
                 raise ApiError(
                     409,
                     "channex_mapping_protected",
@@ -552,7 +574,6 @@ def handle_save_remote_room_type(property_id, room_type_id=None):
             values.update(
                 property_id=prop["id"], default_occupancy=data["adults"], room_kind="room"
             )
-        # shortcut: provider writes have no idempotency key; reload after an uncertain result before retrying.
         saved = (
             client.write_catalog("room_types", values, identifier)
             if identifier
@@ -560,9 +581,10 @@ def handle_save_remote_room_type(property_id, room_type_id=None):
         )
         value = room_json(saved, prop["id"], prop["currency"])
         if (
-            (identifier and value["id"] != identifier)
+            identifier
+            and value["id"] != identifier
             or value["name"] != data["name"]
-            or any(value[source] != data[source] for source, _, _, _ in fields)
+            or any((value[source] != data[source] for source, _, _, _ in fields))
         ):
             raise ProviderError("provider_invalid_response")
         value["mapped"] = mapped
@@ -572,7 +594,7 @@ def handle_save_remote_room_type(property_id, room_type_id=None):
             value["id"],
             {"propertyId": prop["id"], "environment": environment},
         )
-        return {"roomType": value}, 200 if identifier else 201
+        return ({"roomType": value}, 200 if identifier else 201)
     except ProviderError as error:
         provider_error(error, mutation=True)
 
@@ -581,7 +603,7 @@ def handle_save_remote_rate_plan(property_id, rate_plan_id=None):
     identifier = input_id(rate_plan_id) if rate_plan_id is not None else None
     data = mutation_input({"rate"} if identifier else {"roomTypeId", "currency", "rate"})
     if not isinstance(data["rate"], str) or not re.fullmatch(
-        r"[0-9]{1,15}(?:\.[0-9]{1,4})?", data["rate"]
+        "[0-9]{1,15}(?:\\.[0-9]{1,4})?", data["rate"]
     ):
         raise ApiError(
             422,
@@ -595,9 +617,9 @@ def handle_save_remote_rate_plan(property_id, rate_plan_id=None):
         if (
             not isinstance(currency, str)
             or len(currency) != 3
-            or not currency.isascii()
-            or not currency.isalpha()
-            or not currency.isupper()
+            or (not currency.isascii())
+            or (not currency.isalpha())
+            or (not currency.isupper())
         ):
             raise ApiError(422, "invalid_channex_currency", "Tiền tệ phải có 3 ký tự viết hoa.")
     environment, client = account_client(data["accountId"])
@@ -611,7 +633,6 @@ def handle_save_remote_rate_plan(property_id, rate_plan_id=None):
             value = rate_json(old, room, prop["id"], prop["currency"])
             if value["id"] != identifier:
                 raise ProviderError("provider_invalid_response")
-            # shortcut: complex occupancy/derived plans are read-only until a complete options editor exists.
             if not value["editable"]:
                 raise ApiError(
                     409,
@@ -668,12 +689,13 @@ def handle_save_remote_rate_plan(property_id, rate_plan_id=None):
         )
         value = rate_json(saved, room, prop["id"], prop["currency"])
         if (
-            (identifier and value["id"] != identifier)
+            identifier
+            and value["id"] != identifier
             or value["name"] != data["name"]
             or value["roomTypeId"] != room_id
-            or value["currency"] != currency
-            or value["rate"] != amount
-            or not value["editable"]
+            or (value["currency"] != currency)
+            or (value["rate"] != amount)
+            or (not value["editable"])
         ):
             raise ProviderError("provider_invalid_response")
         audit(
@@ -682,6 +704,6 @@ def handle_save_remote_rate_plan(property_id, rate_plan_id=None):
             value["id"],
             {"propertyId": prop["id"], "environment": environment},
         )
-        return {"ratePlan": value}, 200 if identifier else 201
+        return ({"ratePlan": value}, 200 if identifier else 201)
     except ProviderError as error:
         provider_error(error, mutation=True)

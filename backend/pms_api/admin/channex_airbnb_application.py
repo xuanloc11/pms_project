@@ -46,7 +46,6 @@ def input_fields(required, optional=()):
 
 
 def state_signer():
-    # The session hash stays server-side; the browser-readable CSRF token cannot sign OAuth state.
     return URLSafeTimedSerializer(
         runtime().state.auth_session.token_hash, salt="channex-airbnb-owner-v1"
     )
@@ -57,7 +56,7 @@ def return_origin(value):
         not isinstance(value, str)
         or value not in runtime().config["CORS_ORIGINS"]
         or value != runtime().request.headers.get("Origin")
-        or (runtime().config["APP_ENV"] == "production" and not value.startswith("https://"))
+        or (runtime().config["APP_ENV"] == "production" and (not value.startswith("https://")))
     ):
         raise ApiError(
             422, "invalid_airbnb_origin", "Địa chỉ trở về phải là trang LOHA được cấp phép."
@@ -69,7 +68,7 @@ def owner_url(value):
     if (
         not isinstance(value, str)
         or not 1 <= len(value) <= 8192
-        or any(ord(char) <= 32 or ord(char) > 126 for char in value)
+        or any((ord(char) <= 32 or ord(char) > 126 for char in value))
     ):
         raise ProviderError("provider_invalid_response")
     try:
@@ -79,8 +78,8 @@ def owner_url(value):
             or parsed.hostname
             not in {"www.airbnb.com", "airbnb.com", "app.channex.io", "staging.channex.io"}
             or parsed.username is not None
-            or parsed.password is not None
-            or parsed.port not in (None, 443)
+            or (parsed.password is not None)
+            or (parsed.port not in (None, 443))
             or parsed.fragment
         ):
             raise ValueError
@@ -99,7 +98,7 @@ def airbnb_channel(client, channel_id, property_id, *, mutable=False, single_pro
 
 
 def listing_id(value, *, provider=False):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+    if not isinstance(value, str) or not re.fullmatch("[A-Za-z0-9_-]{1,128}", value):
         if provider:
             raise ProviderError("provider_invalid_response")
         raise ApiError(422, "invalid_airbnb_listing", "Mã chỗ ở Airbnb không hợp lệ.")
@@ -118,7 +117,7 @@ def listings(client, channel_id):
             if (
                 not isinstance(occupancies, list)
                 or len(occupancies) > 100
-                or any(type(value) is not int or not 1 <= value <= 100 for value in occupancies)
+                or any((type(value) is not int or not 1 <= value <= 100 for value in occupancies))
             ):
                 raise ValueError
             values.append(
@@ -133,46 +132,6 @@ def listings(client, channel_id):
         return values
     except KeyError, TypeError, ValueError:
         raise ProviderError("provider_invalid_response") from None
-
-
-def handle_airbnb_connection_link(property_id):
-    data = input_fields({"accountId", "name", "returnOrigin"}, {"groupId", "channelId"})
-    try:
-        environment, client = account_client(data["accountId"])
-        prop = verify_property(client, property_id)
-        return airbnb_connection_link(environment, client, prop, data)
-    except ProviderError as error:
-        provider_error(error)
-
-
-def handle_airbnb_confirm():
-    data = input_fields({"channelId", "token"})
-    return confirm_airbnb(payload_data=data)
-
-
-def handle_airbnb_listings(property_id, channel_id):
-    args = query_values({"accountId"})
-    try:
-        _, client = account_client(args.get("accountId"))
-        prop = verify_property(client, property_id)
-        return airbnb_listings(client, prop, channel_id, single_property=True)
-    except ProviderError as error:
-        provider_error(error)
-
-
-def handle_airbnb_mapping(property_id, channel_id, mapping_id=None):
-    removing = runtime().request.method == "DELETE"
-    data = input_fields(
-        {"accountId", "revision", "confirm"}
-        if removing
-        else {"accountId", "revision", "listingId", "ratePlanId"}
-    )
-    try:
-        environment, client = account_client(data["accountId"])
-        prop = verify_property(client, property_id)
-        return airbnb_mapping(environment, client, prop, data, channel_id, mapping_id)
-    except ProviderError as error:
-        provider_error(error, mutation=True)
 
 
 def airbnb_connection_link(environment, client, prop, data, *, tenant_id=None):
@@ -224,7 +183,7 @@ def airbnb_connection_link(environment, client, prop, data, *, tenant_id=None):
         if (
             not isinstance(entity, dict)
             or entity.get("type") != "connection_link"
-            or not isinstance(entity.get("attributes"), dict)
+            or (not isinstance(entity.get("attributes"), dict))
         ):
             raise ProviderError("provider_invalid_response")
         return {"url": owner_url(entity["attributes"].get("url")), "expiresIn": STATE_LIFETIME}
@@ -243,10 +202,8 @@ def confirm_airbnb(payload_data, *, tenant_id=None, context=None):
         if (
             not isinstance(state, dict)
             or set(state)
-            != (
-                {"actor", "accountId", "propertyId", "environment", "groupId", "channelId"}
-                | ({"tenantId"} if tenant_id is not None else set())
-            )
+            != {"actor", "accountId", "propertyId", "environment", "groupId", "channelId"}
+            | ({"tenantId"} if tenant_id is not None else set())
             or state["actor"] != runtime().state.user.id
             or (tenant_id is not None and state.get("tenantId") != tenant_id)
             or (state["channelId"] is not None and state["channelId"] != channel_id)
@@ -337,9 +294,11 @@ def airbnb_mapping(environment, client, prop, data, channel_id, mapping_id=None)
                     "Chỗ ở không thuộc tài khoản Airbnb đã liên kết.",
                 )
             if any(
-                row.get("settings", {}).get("listing_id") == selected_listing
-                or remote_id(row.get("rate_plan_id")) == rate_id
-                for row in existing
+                (
+                    row.get("settings", {}).get("listing_id") == selected_listing
+                    or remote_id(row.get("rate_plan_id")) == rate_id
+                    for row in existing
+                )
             ):
                 raise ApiError(
                     409,
@@ -350,43 +309,40 @@ def airbnb_mapping(environment, client, prop, data, channel_id, mapping_id=None)
             room = client.catalog_entity("room_types", remote_id(_relationship(rate, "room_type")))
             if rate_json(rate, room, property_id, prop["currency"])["id"] != rate_id:
                 raise ProviderError("provider_invalid_response")
-        # External edits can happen while Airbnb listings load; reject a changed connection before writing.
         from ..channels.onboarding import invalidate_linked_inventory
 
         invalidate_linked_inventory(environment, property_id)
         channel = airbnb_channel(client, channel_id, property_id, mutable=True)
         check_revision(client, channel, data["revision"])
-        # shortcut: provider mappings have no idempotency key; reload after uncertain results before retrying.
         result = client._request(
             "DELETE" if removing else "POST",
             f"/channels/{channel_id}/mappings" + (f"/{mapping_id}" if removing else ""),
             body=None
             if removing
             else {
-                "mapping": {
-                    "rate_plan_id": rate_id,
-                    "settings": {"listing_id": selected_listing},
-                }
+                "mapping": {"rate_plan_id": rate_id, "settings": {"listing_id": selected_listing}}
             },
             allow_async=True,
             allow_empty=removing,
             timeout=45,
         )
         pending = pending_result(result)
-        if not pending and not removing:
+        if not pending and (not removing):
             entity = result.get("data")
             if (
                 not isinstance(entity, dict)
                 or entity.get("type") != "channel_rate_plan"
-                or not isinstance(entity.get("attributes"), dict)
-                or not isinstance(entity["attributes"].get("settings"), dict)
-                or remote_id(_relationship(entity, "channel")) != channel_id
-                or entity["attributes"].get("settings", {}).get("listing_id") != selected_listing
+                or (not isinstance(entity.get("attributes"), dict))
+                or (not isinstance(entity["attributes"].get("settings"), dict))
+                or (remote_id(_relationship(entity, "channel")) != channel_id)
+                or (entity["attributes"].get("settings", {}).get("listing_id") != selected_listing)
             ):
                 raise ProviderError("provider_invalid_response")
             mapping_id = remote_id(entity.get("id"))
         elif (
-            not pending and removing and not isinstance(result.get("meta", {}).get("message"), str)
+            not pending
+            and removing
+            and (not isinstance(result.get("meta", {}).get("message"), str))
         ):
             raise ProviderError("provider_invalid_response")
         audit(
@@ -405,5 +361,45 @@ def airbnb_mapping(environment, client, prop, data, channel_id, mapping_id=None)
             "channel": channel_detail(client, channel, property_id),
             "status": "pending" if pending else "completed",
         }
+    except ProviderError as error:
+        provider_error(error, mutation=True)
+
+
+def handle_airbnb_connection_link(property_id):
+    data = input_fields({"accountId", "name", "returnOrigin"}, {"groupId", "channelId"})
+    try:
+        environment, client = account_client(data["accountId"])
+        prop = verify_property(client, property_id)
+        return airbnb_connection_link(environment, client, prop, data)
+    except ProviderError as error:
+        provider_error(error)
+
+
+def handle_airbnb_confirm():
+    data = input_fields({"channelId", "token"})
+    return confirm_airbnb(payload_data=data)
+
+
+def handle_airbnb_listings(property_id, channel_id):
+    args = query_values({"accountId"})
+    try:
+        _, client = account_client(args.get("accountId"))
+        prop = verify_property(client, property_id)
+        return airbnb_listings(client, prop, channel_id, single_property=True)
+    except ProviderError as error:
+        provider_error(error)
+
+
+def handle_airbnb_mapping(property_id, channel_id, mapping_id=None):
+    removing = runtime().request.method == "DELETE"
+    data = input_fields(
+        {"accountId", "revision", "confirm"}
+        if removing
+        else {"accountId", "revision", "listingId", "ratePlanId"}
+    )
+    try:
+        environment, client = account_client(data["accountId"])
+        prop = verify_property(client, property_id)
+        return airbnb_mapping(environment, client, prop, data, channel_id, mapping_id)
     except ProviderError as error:
         provider_error(error, mutation=True)

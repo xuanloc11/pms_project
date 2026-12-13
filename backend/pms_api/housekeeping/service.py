@@ -1,9 +1,10 @@
-"""Shared daily-plan intents; the caller holds the normal tenant mutation lock."""
+"Shared daily-plan intents; the caller holds the normal tenant mutation lock."
 
 from collections import Counter
 
-from flask import current_app, g
 from sqlalchemy import select
+
+from pms_api.ports import runtime
 
 from ..bookings.models import Reservation, ReservationRoom
 from ..catalog.models import PhysicalRoom
@@ -21,10 +22,10 @@ def work_log(event, *, task=None, room=None, details=None, entity_type=None, ent
     details = details or {}
     db.session.add(
         HousekeepingLog(
-            tenant_id=g.tenant.id,
+            tenant_id=runtime().state.tenant.id,
             task_id=task.id if task else None,
             room_id=room.id if room else task.room_id if task else None,
-            user_id=g.user.id,
+            user_id=runtime().state.user.id,
             event=event,
             details=details,
         )
@@ -40,12 +41,11 @@ def work_log(event, *, task=None, room=None, details=None, entity_type=None, ent
 def add_task(room, day, kind, source_key, reservation_id=None):
     existing = db.session.scalar(
         select(HousekeepingTask).where(
-            HousekeepingTask.tenant_id == room.tenant_id,
-            HousekeepingTask.source_key == source_key,
+            HousekeepingTask.tenant_id == room.tenant_id, HousekeepingTask.source_key == source_key
         )
     )
     if existing:
-        return existing, False
+        return (existing, False)
     row = HousekeepingTask(
         tenant_id=room.tenant_id,
         room_id=room.id,
@@ -63,7 +63,7 @@ def add_task(room, day, kind, source_key, reservation_id=None):
         room=room,
         details={"kind": kind, "date": day.isoformat()},
     )
-    return row, True
+    return (row, True)
 
 
 def planned_room_ids(tenant_id, day, rooms):
@@ -81,7 +81,6 @@ def planned_room_ids(tenant_id, day, rooms):
 
 
 def generate_day_plan(tenant_id, day, *, log_empty=True, room_ids=None):
-    # Match checkout lock order: reservation references before rooms.
     stays = db.session.execute(
         select(ReservationRoom, Reservation)
         .join(
@@ -112,7 +111,7 @@ def generate_day_plan(tenant_id, day, *, log_empty=True, room_ids=None):
     )
     room_map = {row.id: row for row in rooms}
     planned = planned_room_ids(tenant_id, day, room_map) if room_ids is not None else set()
-    created, covered = 0, set(planned)
+    created, covered = (0, set(planned))
     for link, stay in stays:
         room = room_map.get(link.room_id)
         if not room or room.condition == "maintenance" or room.id in planned:
@@ -125,7 +124,6 @@ def generate_day_plan(tenant_id, day, *, log_empty=True, room_ids=None):
             kind = "stayover"
         else:
             continue
-        # Checkout and daily-plan retries refer to one immutable intent.
         source = (
             f"checkout:{stay.id}:{room.id}"
             if stay.status == "CHECKED_OUT" and stay.check_out == day
@@ -137,17 +135,15 @@ def generate_day_plan(tenant_id, day, *, log_empty=True, room_ids=None):
     open_rooms = set(
         db.session.scalars(
             select(HousekeepingTask.room_id).where(
-                HousekeepingTask.tenant_id == tenant_id,
-                HousekeepingTask.status.in_(OPEN_TASKS),
+                HousekeepingTask.tenant_id == tenant_id, HousekeepingTask.status.in_(OPEN_TASKS)
             )
         )
     )
     for room in rooms:
-        if room.id not in covered and room.id not in open_rooms and room.condition == "dirty":
+        if room.id not in covered and room.id not in open_rooms and (room.condition == "dirty"):
             _, added = add_task(room, day, "dirty", f"dirty:{room.id}:{room.housekeeping_revision}")
             created += added
     if room_ids is not None:
-        # Explicit room selection is a daily cleaning intent, even without a booking or dirty flag.
         planned = planned_room_ids(tenant_id, day, room_map)
         for room in rooms:
             if room.id not in planned and room.condition not in {"maintenance", "inspection"}:
@@ -162,7 +158,7 @@ def generate_day_plan(tenant_id, day, *, log_empty=True, room_ids=None):
             entity_id=day.isoformat(),
             details={"date": day.isoformat(), "created": created},
         )
-    return created, room_map
+    return (created, room_map)
 
 
 def assign_day_plan(tenant_id, day, rooms, staff_ids, total_loads, *, shift_choices=None):
@@ -177,7 +173,7 @@ def assign_day_plan(tenant_id, day, rooms, staff_ids, total_loads, *, shift_choi
             .with_for_update()
         )
     )
-    loads = Counter(task.staff_id for task in tasks if task.status in OPEN_TASKS)
+    loads = Counter((task.staff_id for task in tasks if task.status in OPEN_TASKS))
     for staff_id in staff_ids:
         total_loads[staff_id] += loads[staff_id]
     shifts = {}
@@ -192,7 +188,6 @@ def assign_day_plan(tenant_id, day, rooms, staff_ids, total_loads, *, shift_choi
         .order_by(HousekeepingShift.start_time, HousekeepingShift.id)
     ):
         shifts.setdefault(shift.staff_id, shift.id)
-    # An explicit null means no linked shift; omitted participants keep automatic selection.
     shifts.update(shift_choices or {})
     order = {staff_id: index for index, staff_id in enumerate(staff_ids)}
     assigned = 0
@@ -201,13 +196,13 @@ def assign_day_plan(tenant_id, day, rooms, staff_ids, total_loads, *, shift_choi
         if (
             task.staff_id is not None
             or task.status != "pending"
-            or not room
-            or room.condition in {"maintenance", "inspection"}
-            or task.room_revision != room.housekeeping_revision
+            or (not room)
+            or (room.condition in {"maintenance", "inspection"})
+            or (task.room_revision != room.housekeeping_revision)
         ):
             continue
         staff_id = min(staff_ids, key=lambda key: (loads[key], total_loads[key], order[key]))
-        task.staff_id, task.shift_id = staff_id, shifts.get(staff_id)
+        task.staff_id, task.shift_id = (staff_id, shifts.get(staff_id))
         task.revision += 1
         loads[staff_id] += 1
         total_loads[staff_id] += 1
@@ -229,13 +224,10 @@ def assign_day_plan(tenant_id, day, rooms, staff_ids, total_loads, *, shift_choi
 
 def process_day_plan(tenant_id, actor_id):
     """Generate scheduled work in a service context, never a user's PMS session."""
-    with (
-        current_app.app_context(),
-        current_app.test_request_context("/api/_housekeeping_worker", method="POST"),
-    ):
+    with runtime().app_scope(), runtime().request_scope("/api/_housekeeping_worker", method="POST"):
         try:
             set_context(tenant_id=tenant_id, is_service=True)
-            g.tenant = lock_tenant(tenant_id)
+            runtime().state.tenant = lock_tenant(tenant_id)
             user = db.session.scalar(
                 select(User)
                 .where(User.id == actor_id)
@@ -246,9 +238,9 @@ def process_day_plan(tenant_id, actor_id):
                 raise ApiError(
                     403, "housekeeping_actor_revoked", "Housekeeping worker actor is unavailable."
                 )
-            g.user, g.role = user, "HOTEL_OWNER"
+            runtime().state.user, runtime().state.role = (user, "HOTEL_OWNER")
             set_context(user.id, tenant_id, is_service=True)
-            if g.tenant.status != "active":
+            if runtime().state.tenant.status != "active":
                 db.session.rollback()
                 return 0
             try:
@@ -256,7 +248,9 @@ def process_day_plan(tenant_id, actor_id):
             except ApiError:
                 db.session.rollback()
                 return 0
-            created, _ = generate_day_plan(tenant_id, business_date(g.tenant), log_empty=False)
+            created, _ = generate_day_plan(
+                tenant_id, business_date(runtime().state.tenant), log_empty=False
+            )
             db.session.commit()
             return created
         except Exception:

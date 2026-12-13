@@ -22,9 +22,14 @@ FEATURE_CATALOG = {
         # "MULTI_CURRENCY",
         # "VOUCHER_PROMO",
         "API_EXTERNAL",
+        "AI_MARKETING_PAGES",
     )
 }
-FEATURE_CODE_CHECK = "code IN (" + ",".join(f"'{code}'" for code in FEATURE_CATALOG) + ")"
+FEATURE_CODE_CHECK = (
+    "code IN ("
+    + ",".join(f"'{code}'" for code in (*FEATURE_CATALOG, "MULTI_CURRENCY", "VOUCHER_PROMO"))
+    + ")"
+)
 
 
 class FeatureControl(db.Model):
