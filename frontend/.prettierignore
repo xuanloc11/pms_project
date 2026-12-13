@@ -5,3 +5,6 @@ output/
 .playwright-cli/
 .local-postgres/
 package-lock.json
+.cache/
+test-results/
+playwright-report/

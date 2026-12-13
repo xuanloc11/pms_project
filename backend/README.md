@@ -97,14 +97,20 @@ ngày mở. Xem [hướng dẫn vận hành](../docs/runbooks/operations-and-res
 
 ## Chạy trên Windows
 
+Hướng dẫn đầy đủ để cài trên máy mới và cấu hình chatbot ở trang Super Admin:
+[docs/LOCAL_SETUP.md](../docs/LOCAL_SETUP.md).
+
 Thực hiện các lệnh PowerShell sau từ thư mục `backend`. Cần Python 3.14 và bộ công cụ PostgreSQL 18 (`initdb`, `pg_ctl`, `psql`). Script tạo một PostgreSQL local riêng để phát triển, không sử dụng database trên Coolify.
 
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-installer.txt
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/install_postgres_windows.py
 .\.venv\Scripts\python.exe scripts/local_postgres.py start
 .\.venv\Scripts\python.exe manage.py db upgrade
+.\.venv\Scripts\python.exe manage.py install-chatbot-schema
+.\.venv\Scripts\python.exe manage.py install-marketing-schema
 .\.venv\Scripts\python.exe manage.py db-check
 # Chỉ lần đầu trên pms_local trống: tạo khách sạn/danh mục và tài khoản local.
 .\.venv\Scripts\python.exe manage.py seed-local
@@ -113,7 +119,9 @@ py -3.14 -m venv .venv
 
 Mặc định PostgreSQL local chạy ở `127.0.0.1:15432`, database `pms_local`. Script tạo tài khoản `pms_app` cho backend và `pms_migrator` cho migration, tự tạo mật khẩu ngẫu nhiên và file `.env` local nếu file chưa tồn tại; không ghi đè `.env` đã có. Cluster, thông tin tài khoản và log nằm trong `backend/.local-postgres/`. File `.env` và thư mục này được loại khỏi Git; giữ chúng trên laptop để tiếp tục dùng dữ liệu sau khi khởi động lại.
 
-Script tìm bộ công cụ ở `C:\Program Files\PostgreSQL\18\bin` hoặc `PATH`. Nếu PostgreSQL cài ở nơi khác, đặt `$env:PG_BIN = 'D:\PostgreSQL\18\bin'` trước khi chạy. Script sử dụng cluster riêng và không sửa PostgreSQL service ở port `5432`. Muốn chọn port khác khi tạo cluster lần đầu, dùng `start --port 15433`; các lần sau script dùng port đã lưu.
+Installer tải bản Windows x64 PostgreSQL 18.7-1 từ EDB, theo liên kết của trang PostgreSQL chính thức. Nó đối chiếu SHA-256 cố định và checksum upstream, kiểm tra chữ ký EnterpriseDB của toàn bộ EXE/DLL trước khi cài vào `.local-postgres/pgsql`. Nếu checksum/chữ ký khác, script dừng trước khi thực thi. Khi dùng bản này, `local_postgres.py` kiểm tra lại tập tin EXE/DLL với manifest trước khi khởi động. Cài đặt nằm trong dự án, không thêm PATH hay Windows service.
+
+Script cũng tìm bộ công cụ ở `C:\Program Files\PostgreSQL\18\bin` hoặc `PATH`. Nếu PostgreSQL cài ở nơi khác, đặt `$env:PG_BIN = 'D:\PostgreSQL\18\bin'` trước khi chạy. Script sử dụng cluster riêng và không sửa PostgreSQL service ở port `5432`. Muốn chọn port khác khi tạo cluster lần đầu, dùng `start --port 15433`; các lần sau script dùng port đã lưu.
 
 Ở cửa sổ PowerShell thứ hai, kiểm tra API:
 
@@ -184,7 +192,7 @@ Commit/push đưa code và migration lên Git, không đưa URL bí mật hay d�
 .\.venv\Scripts\python.exe manage.py db migrate -m "describe schema change"
 ```
 
-Chuỗi migration: `0001_backend_baseline` → `0002_identity` → `0003_catalog` → `0004_booking`. Có extension `btree_gist` để PostgreSQL chặn hai booking đang hoạt động trùng phòng/ngày. Tài khoản migration cần quyền database owner để cài extension này. Không chạy `db init` lại vì thư mục migrations đã có trong Git. File do `db migrate` sinh ra cần được kiểm tra trước khi áp dụng; Alembic không tự phát hiện đầy đủ mọi thay đổi schema. [Tài liệu Flask-Migrate](https://flask-migrate.readthedocs.io/en/latest/)
+Chuỗi migration hiện kết thúc tại `0048_ai_marketing_feature`; xem `database/local-test/manifest.json` và `manage.py db heads` để đối chiếu phiên bản. Có extension `btree_gist` để PostgreSQL chặn hai booking đang hoạt động trùng phòng/ngày. Tài khoản migration cần quyền database owner để cài extension này. Không chạy `db init` lại vì thư mục migrations đã có trong Git. File do `db migrate` sinh ra cần được kiểm tra trước khi áp dụng; Alembic không tự phát hiện đầy đủ mọi thay đổi schema. [Tài liệu Flask-Migrate](https://flask-migrate.readthedocs.io/en/latest/)
 
 Sau khi hợp nhất các nhánh có migration, `python manage.py db heads` phải trả về
 một head duy nhất. Revision `0033_merge_room_history` hợp nhất
@@ -716,3 +724,14 @@ rồi cập nhật frontend. Migration `0042_hotel_currencies` mở rộng đi�
 cho tỷ giá và các bản ghi tài chính; giữ nguyên số tiền/tỷ giá đã lưu. Downgrade
 bị chặn khi cấu hình hoặc dữ liệu đã sử dụng tiền tệ mới. Mapping gói giá Channex
 vẫn yêu cầu khớp tiền tệ khách sạn; quy đổi cần tỷ giá do khách sạn cấu hình.
+
+
+### Bổ sung 12/12/2026: unit, AI và schema test local
+
+Từ thư mục backend chạy `.venv/Scripts/python.exe scripts/run_unit_tests.py` để
+kiểm thử không cần PostgreSQL/OpenAI. [Hướng dẫn kiểm thử](../testing/README.md)
+phân biệt unit, SQLite browser và integration. [Bộ SQL local](database/local-test/README.md)
+có đủ core + chatbot + marketing, role runtime và smoke check; sinh từ chính
+migration/installer, đã kiểm chứng trên PostgreSQL18.7 tạm và đối chiếu với
+đường migration online. Dùng database test mới khi áp dụng trên máy của bạn.
+Hai lệnh installer AI vẫn cần chạy sau core migration đối với database hiện có.

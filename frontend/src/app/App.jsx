@@ -88,6 +88,8 @@ const ManagerOTA = lazyRoute(() => import('../apps/manager/tenants/pages/Manager
 const ManagerChannex = lazyRoute(() => import('../apps/manager/channex/pages/ManagerChannex'))
 const AdminBilling = lazyRoute(() => import('../apps/manager/billing/pages/AdminBilling'))
 const AdminFeatures = lazyRoute(() => import('../apps/manager/features/pages/AdminFeatures'))
+const AdminAISettings = lazyRoute(() => import('../apps/manager/ai/pages/AdminAISettings'))
+const AdminMetrics = lazyRoute(() => import('../apps/manager/ai/pages/AdminMetrics'))
 const AdminUsers = lazyRoute(() => import('../apps/manager/users/pages/AdminUsers'))
 const AdminLogs = lazyRoute(() => import('../apps/manager/logs/pages/AdminLogs'))
 const AdminProfile = lazyRoute(() => import('../apps/manager/profile/pages/AdminProfile'))
@@ -261,6 +263,8 @@ export const appRoutes = createRoutesFromElements(
           <Route path="tenants/:tenantId/ota-history" element={<ManagerOTA history />} />
           <Route path="billing" element={<AdminBilling />} />
           <Route path="features" element={<AdminFeatures />} />
+          <Route path="ai" element={<AdminAISettings />} />
+          <Route path="metrics" element={<AdminMetrics />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="logs" element={<AdminLogs />} />
           <Route path="profile" element={<AdminProfile />} />

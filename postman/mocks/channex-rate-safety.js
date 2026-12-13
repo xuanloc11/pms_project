@@ -40,7 +40,10 @@ http.createServer(async (req, res) => {
       const key = resource === 'availability' ? value.room_type_id : value.rate_plan_id;
       const target = state[resource];
       target[key] ||= {};
-      target[key][value.date] = resource === 'availability' ? value.availability : { rate: value.rate, stop_sell: value.stop_sell };
+      target[key][value.date] = resource === 'availability' ? value.availability : Object.fromEntries(
+        ['rate', 'stop_sell', 'min_stay_arrival', 'min_stay_through', 'max_stay', 'closed_to_arrival', 'closed_to_departure']
+          .filter(field => field in value).map(field => [field, value[field]])
+      );
     }
     return send(200, { data: [{ id: id(10), type: 'task' }], meta: { message: 'Success', warnings: [] } });
   }

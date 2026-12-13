@@ -2,7 +2,7 @@
 
 PMS (Property Management System) là đồ án xây dựng hệ thống quản lý khách sạn theo mô hình SaaS. Repository này lưu mã nguồn backend, frontend và lịch sử bàn giao của nhóm qua Git/GitHub.
 
-> **Cập nhật 27/11/2026:** Đã tích hợp nguồn hiện tại từ `pms-system`, bổ sung các phần trước đây chưa có trong các gói workflow. Giữ lại chatbot và công cụ marketing AI của repo này. Kết quả kiểm tra và giới hạn được ghi ở cuối trang; cần nghiệm thu với PostgreSQL và dịch vụ thật trước khi vận hành.
+> **Cập nhật 12/12/2026:** Tiếp tục đồng bộ `pms-system` theo application/domain/ports của repo này; nâng chatbot và landing builder theo hai tài liệu PMS AI. Có unit không cần database, Playwright và schema PostgreSQL local. Xem [hướng dẫn kiểm thử](testing/README.md), [thiết kế/truy vết](design/pms-ai-requirements-2026-12-12.md) và [báo cáo đợt này](docs/sync/PMS_AI_2026-12-12.md).
 
 ## Phạm vi hệ thống
 
@@ -68,7 +68,7 @@ py -3.14 -m venv .venv
 
 Script local tạo cluster riêng, mặc định tại `127.0.0.1:15432`, và tạo `.env` nếu chưa tồn tại. Nếu đã có `.env`, script giữ file đó: kiểm tra đúng database local trước khi tiếp tục. Với PostgreSQL tự cấu hình, dùng mẫu `backend/.env.example` và hướng dẫn backend. Không đưa `.env`, mật khẩu, khóa AI hay dữ liệu nghiệp vụ lên Git; không đặt bí mật trong biến frontend `VITE_`.
 
-Chuỗi Alembic hiện có 50 revision, một head `0045_room_type_details` và không thiếu revision cha. Chatbot/marketing dùng hai lệnh cài schema riêng sau migration core, theo [hướng dẫn chatbot](backend/pms_api/chatbot/README.md) và [hướng dẫn marketing AI](backend/pms_api/marketing/README.md). Đợt cập nhật này chỉ kiểm tra đồ thị migration và sinh SQL offline; chưa áp dụng lên PostgreSQL thật.
+Chuỗi Alembic hiện có 53 revision, một head `0048_ai_marketing_feature` và không thiếu revision cha. Chatbot/marketing dùng hai lệnh cài schema riêng sau migration core, theo [hướng dẫn chatbot](backend/pms_api/chatbot/README.md) và [hướng dẫn marketing AI](backend/pms_api/marketing/README.md). Bộ SQL đã được áp dụng lên PostgreSQL18.7 tạm và đối chiếu cấu trúc khớp với đường Alembic/installer online. Kết quả integration và giới hạn ở báo cáo12/12; đây chưa phải nghiệm thu production.
 
 Ở cửa sổ khác, từ thư mục `frontend`:
 
@@ -77,11 +77,13 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm run dev
 ```
 
-Mở địa chỉ Vite hiển thị, vào `/id/login` và dùng tài khoản do backend tạo. Vite chuyển `/api` về `http://127.0.0.1:5000`; bản triển khai cần cấu hình API/proxy riêng. Xem [hướng dẫn frontend](frontend/README.md) và [hợp đồng API](backend/API_CONTRACT.md).
+Mở địa chỉ Vite hiển thị, vào `/id/login` và dùng tài khoản do backend tạo. Vite chuyển `/api` và `/p` về `http://127.0.0.1:5000`; bản triển khai cần cấu hình API/proxy riêng. Xem [hướng dẫn frontend](frontend/README.md) và [hợp đồng API](backend/API_CONTRACT.md).
 
 Các worker buồng phòng/Channex chạy riêng theo tài liệu backend. SMTP và dịch vụ AI cần thông tin xác thực ở môi trường backend; bước thiết lập local không tự cấu hình các dịch vụ đó.
 
-## Kiểm tra đợt đồng bộ 26–27/11/2026
+## Kiểm tra lịch sử đợt 26–27/11/2026
+
+Bảng sau là kết quả lịch sử, không đại diện bản cập nhật 12/12; xem báo cáo mới ở đầu trang.
 
 | Nội dung | Kết quả thực hiện |
 | --- | --- |
@@ -107,9 +109,9 @@ Kiểm thử backend có phần cần database dùng riêng cho testing; đọc 
 
 ## Nguồn cập nhật và lịch sử đóng góp
 
-Đợt này so sánh 794 file hợp lệ ở `pms-system`, chép 619 file mới/thay đổi và ghép thủ công những điểm cần giữ tích hợp của repo đích. Giữ đủ 70 file chỉ có ở repo đích. File runtime, cache, cấu hình riêng, `.env` và đầu ra công cụ không được chuyển vào lịch sử cập nhật.
+Trong đợt26–27/11/2026, dự án so sánh 794 file hợp lệ ở `pms-system`, chép 619 file mới/thay đổi và ghép thủ công những điểm cần giữ tích hợp của repo đích. Giữ đủ 70 file chỉ có ở repo đích. File runtime, cache, cấu hình riêng, `.env` và đầu ra công cụ không được chuyển vào lịch sử cập nhật.
 
-Thay đổi được chia thành 65 commit module trên nhánh `loc/2026-11-26-source-sync-ai-log`, kèm các commit tài liệu/hồ sơ riêng. Đây là lịch sử tích hợp mã sẵn có; số commit không đại diện số tính năng mới, ngày công hay tác giả của từng dòng. Xem [biên bản đồng bộ và kiểm chứng](docs/sync/SOURCE_SYNC_2026-11-27.md).
+Thay đổi của đợt lịch sử đó được chia thành 65 commit module trên nhánh `loc/2026-11-26-source-sync-ai-log`, kèm các commit tài liệu/hồ sơ riêng. Đây là lịch sử tích hợp mã sẵn có; số commit không đại diện số tính năng mới, ngày công hay tác giả của từng dòng. Xem [biên bản đồng bộ và kiểm chứng](docs/sync/SOURCE_SYNC_2026-11-27.md).
 
 ## Hồ sơ nhật ký sử dụng AI
 

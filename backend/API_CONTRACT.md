@@ -799,6 +799,30 @@ Channex is selected for BE-12. BE-10/11 make no live OTA requests.
 
 ## BE-12: Channex
 
+Mapped rate-plan daily/weekday prices (PMS-owned):
+
+- GET `/api/tenants/<tenant_id>/channels/rate-plans/<rate_plan_id>/prices` with
+  `environment`, `propertyId`, `start`, `end` returns local daily/base prices,
+  unchanged stop-sell, currency/timezone and an optimistic `revision`. Dates use
+  the property calendar, `[start,end)`, within the rolling 730-day horizon.
+- PUT the same path with `{environment,propertyId,start,end,revision,confirm:true,
+  mode,prices}`. `mode=daily` uses `prices:[{date,price}]`; `mode=weekly` uses
+  `prices:[{weekday,price}]`, where ISO weekday 1 is Monday and 7 is Sunday.
+  Selected weekdays repeat within this range; omitted days retain current prices.
+  A weekly price is per night, not a package price for seven nights.
+- Price values are positive decimal strings, at most four fractional digits.
+  The backend validates the whole request before updating `DailyRate` and emitting
+  transactional `rates.saved` ARI intent. Stop-sell and shared physical inventory
+  remain unchanged. A stale price/mapping revision returns 409 without partial writes.
+- Only the active outbound PMS mapping for a compatible manual/per-room plan with
+  one primary occupancy is editable. Inbound-only, paused, unmapped, derived or
+  incompatible plans are rejected. No new schema or provider mutation endpoint is used.
+- Responses include `savedDays`, `syncStatus=pending|reconciliation_required|paused`
+  and `otaDeliveryVerified:false`. Local persistence is not OTA delivery confirmation.
+  Tenant and Manager support use the existing channel authorization and CSRF rules;
+  support has the equivalent route under `/api/admin/channex/tenants/<tenant_id>`.
+  Catalog responses expose `ratePlans[].pricingEditable` for enabling the popup button.
+
 Manager remote views require `SYSTEM_MANAGER` or `SUPER_ADMIN`; inactive or unknown
 users fail closed. They use an explicit server-side `accountId` for every request.
 Operational property reads and writes use the system OTA support scope,
@@ -1086,8 +1110,11 @@ Tenant prefix `/api/tenants/<tenant_id>/channels`:
   feed was scanned and follow-up work queued, not that import/ACK has completed.
   ARI uses a half-open window of at most 31 days. Booking/catalog changes enqueue
   ARI within the same database transaction; the worker sends a fresh snapshot.
-  The worker also polls booking feed every minute and schedules a daily 366-day
+  The worker also polls booking feed every minute and schedules a daily 730-day
   baseline in 31-day jobs. ARI prices use base/DailyRate, not PMS LOS/promotions.
+  PMS publishes explicit restriction defaults: min-stay arrival/through 1, max-stay
+  0 (unlimited), CTA/CTD false, plus the PMS daily stop-sell. These replace earlier
+  Channex restrictions; custom stay/arrival/departure rules are not currently editable.
   Open dates require a positive OTA rate. A zero base/daily rate fails the job
   with `channel_rate_invalid` before either ARI write; correct the rate and retry.
   Closed dates can retain a zero PMS rate: the worker sends zero availability
@@ -1113,7 +1140,7 @@ Tenant prefix `/api/tenants/<tenant_id>/channels`:
   This prevents an unimported OTA stay from being sold again by a later ARI push;
   it does not itself cancel the OTA stay or guarantee immediate closure everywhere.
   Migration `0023_channel_ari_pacing` persists a per-connection ARI cooldown:
-  `push_ari` and `pause_mapping` attempts are spaced by at least 7 seconds, with
+  `push_ari` and `pause_mapping` attempts are spaced by at least 13 seconds (configurable), with
   at least 60 seconds after retryable failures (or longer job backoff). Booking
   reads and ACKs remain eligible during this cooldown. Worker polling interval
   can make the delay longer. Apply the migration before starting the new code.
@@ -1147,6 +1174,46 @@ invalidation is committed before the provider call so a crash/timeout cannot und
 Stop old workers and deploy migration/API/frontend/worker together before reconciling.
 This gate does not retract inventory already stored upstream: Channex activation or
 mapping may itself synchronize that stored inventory; operators must check it first.
+
+Migration `0046_channel_workflow` adds tenant-scoped resumable Booking.com checkpoints
+and an environment-scoped unique Hotel ID claim (also enforced across RLS boundaries).
+Apply migration before starting the matching API and workers. Downgrade refuses to
+discard onboarding history; deactivation does not undo ARI overwritten on the OTA.
+Channel mutations require the session CSRF token and an allowed origin.
+
+Booking.com channel actions, shared by tenant/support/manager endpoints:
+
+- POST `/remote/<channel_id>/readiness` now combines provider readiness with local
+  gates and returns `{ready,issues,workflow}`. Other adapters keep their existing contract.
+- POST `/remote/<channel_id>/confirm_property`: `{revision,confirm:true}` records the
+  operator's Hotel ID/Extranet confirmation after testing the connection. It rejects a
+  Hotel ID already claimed by another connection in the same environment.
+- POST `/remote/<channel_id>/prepare_property`: same body; explicitly sets the disabled
+  channel property's `settings.state_length` to 730, then reads back the property.
+- POST `/remote/<channel_id>/seed_ari`: same body; validates all 730 property-local
+  calendar dates, then queues 24 existing ARI jobs of at most 31 days. Repeated requests
+  coalesce while queued. A completed job stores an ARI digest only after publication;
+  activation compares these receipts with current PMS state, not publication footprints.
+- Activation requires complete discovered mapping coverage/relationships/occupancy,
+  compatible outbound PMS rate sources, matching currency/timezone, registered webhook,
+  a successful feed poll within five minutes, reconciled inventory and current 730-day
+  receipts. Production also requires `CHANNEX_PRODUCTION_CERTIFIED=true`, set only after
+  provider approval. Unsupported products block activation; no unsafe exclusion bypass exists.
+- Activation persists an import job and audit before calling Channex. Unknown outcomes
+  are read back before returning; activation is never blindly replayed. The final cutover
+  is serialized with ARI publishers and hotel mutations. No separate Push Future is sent.
+- A load job queues another feed poll on acceptance; acceptance is not import completion.
+  Inventory reconciliation after activation queues another 730-day publication.
+- POST `/remote/<channel_id>/signoff`: same body; requires completed import request,
+  resolved revision/ACK work, reconciled inventory and fresh ARI receipts. The operator
+  attests that Dashboard/hotel records were checked. `LIVE`/`human_verified` includes
+  operator/time and is never inferred from HTTP success, active channel or empty feed.
+
+`workflow` exposes coverage gaps/invalid room-rate IDs, seed batch progress, import
+status and delivery verification separately from `channelActive`. The current PMS
+publisher supports manual per-room rates; rates without a supported outbound source
+remain blocked. Staging certification and a real property cutover require separate
+environment/property authorization and operator evidence.
 
 PMS routes require `channels.view` (owner/front desk) or `channels.write` (owner),
 with active hotel membership. Manager support uses the equivalent channel routes
@@ -1624,3 +1691,93 @@ incident actions. They do not allow new direct bookings, POS sales, configuratio
 ordinary OTA publishing or plan renewal. Booking must predate the grant. Role,
 membership, feature flags, tenant suspension and worker checks still apply.
 Expiry is never bypassed automatically and no grant unlocks a suspended hotel.
+
+### Client room/channel rate plans and matrix quick entry
+
+Migration `0047_room_rate_plans` adds tenant-protected `room_rate_plans` and
+`daily_plan_rates`. Existing `daily_rates` stay the Walk-in/PMS source. Inventory
+is still counted once per physical room type, across all its pricing plans.
+
+- `GET /rates?start_date=...&end_date=...` also returns `ratePlans` and `planRates`.
+- `POST /rate-plans`: `{id?,roomTypeId,name,channel,price,remoteRatePlanId?,active?}`.
+  A new plan has its own positive default price. Optional Channex linking is
+  verified server-side against the tenant's property, environment and mapped
+  room; no provider writes occur in this request. Used links cannot be changed
+  from this form. Linked plans use their own nightly prices in outbound ARI.
+- `PUT /rate-plans/<id>/prices`: `{start,end,stopSell}` changes that plan only.
+- `POST /rates/bulk/preview`: `{targetIds,ranges,adjustment,cells}`. Target IDs are
+  local plan IDs, or room-type IDs for the existing Walk-in price. Each range has
+  `{start,end,weekdays}` with exclusive end and ISO weekdays 1–7. `cells` is null
+  for the whole form scope, or `[{roomTypeId:<target-id>,date}]` for selected cells.
+  `adjustment` has `{operation:set|increase|decrease,unit:amount|percent,value}`;
+  value is a positive decimal string with at most four fractional digits.
+  Overlapping date ranges are unioned, never compounded. Limits: 12 ranges,
+  366 distinct dates, 100 targets, 10,000 cells. Percent results round half up to
+  four decimal places; zero/negative/overflowing resulting prices are rejected.
+  Returns `revision,changes,currency,timezone`; this endpoint does not save prices.
+- `PUT /rates/bulk`: `{input:<preview input>,revision,confirm:true}` revalidates
+  under locks, applies all prices and audit/ARI intent atomically, and preserves
+  stop-sell. Stale snapshots return 409. A failed save requires another preview.
+  `otaDeliveryVerified:false` never asserts delivery to the OTA.
+
+These tenant endpoints require `settings.write` for mutation/preview and retain
+normal membership, CSRF and subscription checks. No Manager UI is added.
+
+Hotel/direct plans use `channel: "Direct"` (or existing `"Hotel"`) and cannot
+carry a Channex link. `GET /rate-plans/direct` exposes active hotel plans to
+actors with `reservations.write`. Quote and reservation creation accept
+`ratePlanIds: {"<roomTypeId>": "<localPlanId>"}`. The server verifies tenant,
+room type, active status and direct channel, then uses that plan's daily price
+or its own default price and enforces its stop-sell. Omitted selections use the
+existing PMS daily/base price, labelled "Giá trực tiếp mặc định" in the client.
+The chosen IDs/names are saved in `pricingSnapshot.hotelRatePlans`; booked
+nightly amounts remain frozen when a plan is edited later. Direct/unlinked plan
+price edits emit `rate_plan_prices.saved`, without outbound ARI intent.
+Reservation edits retain the selected hotel plans unless `ratePlanIds` explicitly
+changes them. Stay extensions use the saved plan for newly added nights while
+retaining the booked amounts for existing nights. OTA bookings cannot be repriced
+with a hotel plan. Availability includes `physicalAvailable` (stock after bookings
+and room blocks, before the default plan's stop-sell), so an open hotel plan can
+sell independently of the default plan; quote still validates its own stop-sell.
+
+
+## PMS AI — 12/12/2026
+
+All tenant AI endpoints use session, current membership/entitlements and CSRF on writes.
+Global SaaS administration never implies hotel membership. No credentials go to the browser.
+
+| Endpoint | Contract |
+| --- | --- |
+| GET `/api/tenants/{tenant}/chatbot/config` | Availability, input limit, rolling daily quota. |
+| POST `/api/tenants/{tenant}/chatbot/messages` | `{messages:[{role,content}],locale}`; Idempotency-Key required. Strict input, no client tenant/tool/system role. Returns `requestId`, `model`, `reply:{role,content,sources}`. |
+| GET `/api/tenants/{tenant}/reports/operations` | `start_date`, `end_date` exclusive, `currency`; maximum 31 days. Requires `reports.view`. Booking counts, reserved room nights, capacity room nights and reserved occupancy; no guest fields. |
+| GET `/api/tenants/{tenant}/marketing/templates` | Three templates and AI availability. |
+| GET/POST `/api/tenants/{tenant}/marketing/pages` | Owner-scoped list/create; draft has no public URL. |
+| GET `/api/tenants/{tenant}/marketing/pages/{page}` | Private working document and version. |
+| POST `.../pages/{page}/revisions` | expectedVersion, baseRevisionId, document. Creates immutable revision; does not change live HTML. |
+| POST `.../pages/{page}/preview` | Validate/render private JSON using the same Jinja renderer. |
+| POST `.../pages/{page}/generations` | prompt, expectedVersion, baseRevisionId, optional sectionId. Durable queued job; 202. Never auto-applies/publishes. |
+| GET `.../generation-jobs/{job}` | Job state; waiting expires at 30 seconds. |
+| POST `.../generation-jobs/{job}/apply` | Explicit apply, rejects stale base revision. |
+| POST `.../pages/{page}/review-requests` | Create exact HTML/manifest artifact; blocks missing facts/content. |
+| POST `.../pages/{page}/reviews` | Artifact/manifest and five human checklist items. |
+| POST `.../pages/{page}/publish` | Exact approved revision, optimistic version, Idempotency-Key. One live landing page per tenant. |
+| POST `.../pages/{page}/unpublish` | Remove public projection; retain draft/history. |
+| GET `/p/{siteSlug}/{pageSlug}` | Public approved snapshot only, suspension checked before ETag. |
+
+AI errors never become fabricated success. Chat transport has a hard 25-second deadline;
+UI/jobs stop waiting by 30 seconds. Unknown paid outcomes are not automatically retried.
+The chatbot projects free text into fixed intent vocabulary/dates/currency before provider IO.
+Report values and versioned guide excerpts are composed on the server with explicit sources.
+Current date filters require explicit ISO dates and one currency; clarification does not read data.
+
+
+### Bổ sung tương thích thuê bao (12/12/2026)
+
+Các timestamp thuê bao và lịch sử thuê bao (`startDate`, `endDate`, `effectiveDate`,
+`createdAt`, thời hạn operational access) trả ISO8601 UTC để ổn định giữa phản hồi
+vừa ghi và đọc lại từ PostgreSQL có timezone khác. Cờ plan `MULTI_CURRENCY` và
+`VOUCHER_PROMO` cũ vẫn được tôn trọng dù ẩn trong danh mục quản trị hiện tại.
+`AI_MARKETING_PAGES` dùng resolver plan/tenant override/global chung. Chọn owner
+có sẵn vẫn yêu cầu tài khoản USER active và membership HOTEL_OWNER active;
+truy vấn eligibility là SELECT, khóa tài khoản được giữ trước khi tạo hotel mới.
