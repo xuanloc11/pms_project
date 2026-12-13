@@ -143,6 +143,48 @@ test('new booking protects its in-memory draft and pending create request', asyn
       assert.equal(createButton().disabled, false)
     }
 
+    await t.test(
+      'hotel direct rate plan is selected in the popup, quoted and included in the reservation',
+      async () => {
+        const quotes = [],
+          bookings = []
+        const view = await mountBooking({
+          tenantId: 'hotel-a',
+          user: { id: 'owner' },
+          requestTenant: async () => ({
+            ratePlans: [
+              {
+                id: 'hotel-plan',
+                roomTypeId: 'standard',
+                name: 'Khách sạn · Đặt sớm',
+                channel: 'Direct',
+              },
+            ],
+          }),
+          quote: async (payload) => {
+            quotes.push(payload)
+            return {
+              currency: 'VND',
+              total: '1750000',
+              nightlyRates: [{ room: '101', date: '2026-10-21', price: '1750000' }],
+            }
+          },
+          createBooking: async (payload) => {
+            bookings.push(payload)
+            return { id: 'new-booking' }
+          },
+        })
+        await input(control('Gói giá khách sạn Standard'), 'hotel-plan')
+        await selectRoom()
+        assert.deepEqual(quotes.at(-1).ratePlanIds, { standard: 'hotel-plan' })
+        await input(control('Họ và tên khách'), 'Direct fixture')
+        await click(createButton())
+        assert.equal(bookings.length, 1)
+        assert.deepEqual(bookings[0].ratePlanIds, { standard: 'hotel-plan' })
+        await view.unmount()
+      },
+    )
+
     for (const currency of ['VND', 'USD', 'EUR', 'JPY']) {
       await t.test(
         `new bookings quote and save in the hotel's ${currency} currency without voucher or exchange-rate inputs`,

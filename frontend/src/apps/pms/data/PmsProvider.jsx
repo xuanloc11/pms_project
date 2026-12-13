@@ -42,6 +42,7 @@ const catalogs = [
   'commissionRules',
 ]
 const emptyState = () => ({
+  chatbotWorkspace: null,
   rooms: [],
   bookings: [],
   guests: [],
@@ -1207,6 +1208,9 @@ export function PmsProvider({ children }) {
     getAvailability: (start, end, typeId = '') =>
       requestTenant('/availability?' + dateRangeParams({ start, end, typeId })),
     saveRate: (input) => mutate('/rates', input, 'PUT'),
+    saveRateBulk: (input) => mutate('/rates/bulk', input, 'PUT'),
+    saveRoomRatePlan: (input) => mutate('/rate-plans', input, 'POST'),
+    savePlanRate: (id, input) => mutate('/rate-plans/' + enc(id) + '/prices', input, 'PUT'),
     addBlock: (input) => mutate('/room-blocks', input),
     deleteBlock: (id) => mutate('/room-blocks/' + enc(id), undefined, 'DELETE'),
     saveInventoryMaster: (catalog, input) =>

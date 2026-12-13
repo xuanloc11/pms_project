@@ -45,7 +45,7 @@ export function routePolicy(path) {
       }
       return { manager: true, tenantId, action: 'channels.view', feature: 'OTA_SYNC' }
     }
-    return { manager: true, superOnly: /^\/manager\/(logs|users)/.test(path) }
+    return { manager: true, superOnly: /^\/manager\/(logs|users|ai)(?:\/|\?|$)/.test(path) }
   }
   const [pathname, query = ''] = path.split('?')
   const p = pathname.replace(/^\/id\/?/, '')
