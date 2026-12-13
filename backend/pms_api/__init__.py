@@ -5,6 +5,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from common import CommonMethodView, CommonURL
 
+from .adapters.flask_runtime import FlaskRuntime
 from .admin.features_urls import features
 from .admin.urls import admin
 from .auth.urls import auth
@@ -13,6 +14,7 @@ from .catalog.urls import catalog
 from .channels.urls import channels
 from .chatbot.urls import chatbot
 from .commands import register_commands
+from .composition import compose_services
 from .config import BACKEND_DIR, load_config
 from .contact_urls import contact as contact_blueprint
 from .extensions import db, migrate
@@ -23,12 +25,15 @@ from .inventory.urls import inventory
 from .marketing.urls import marketing, marketing_public
 from .model_registry import register_models
 from .notifications_urls import notifications as notifications_blueprint
+from .ports import configure_runtime
 from .pricing.urls import pricing
 from .reconciliation.urls import reconciliation
 from .reports.urls import reports
 from .saas_billing.urls import billing
 from .security import register_security
 from .workspace_urls import URL as WorkspaceURL
+
+configure_runtime(FlaskRuntime())
 
 
 class URL(CommonURL):
@@ -49,6 +54,7 @@ def create_app(environ=None, *, env_file=BACKEND_DIR / ".env"):
         # turns the per-IP login limit into a global lockout anyone can trigger.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
     register_models()
+    app.extensions["pms_services"] = compose_services()
     db.init_app(app)
     migration_directory = BACKEND_DIR / "migrations"
     migrate.init_app(app, db, directory=str(migration_directory), render_as_batch=False)

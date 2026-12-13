@@ -3,7 +3,7 @@
 import json
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 from pms_api.rls import append_only, protect_table, unprotect_table
 
@@ -60,7 +60,10 @@ def upgrade():
         ["tenant_id", "created_at"],
     )
     # Install the advertised baseline only on an empty catalog. Existing operator plans stay intact.
-    if not op.get_bind().scalar(sa.text("SELECT EXISTS(SELECT 1 FROM plans)")):
+    seeds = []
+    if context.is_offline_mode() or not op.get_bind().scalar(
+        sa.text("SELECT EXISTS(SELECT 1 FROM plans)")
+    ):
         core = {
             code: True
             for code in (
@@ -88,7 +91,8 @@ def upgrade():
             ("FREE", "Miễn Phí", "0", "0", 30, 5),
             ("PRO", "Chuyên Nghiệp", "2500000", "25000000", None, None),
         ):
-            op.get_bind().execute(
+            seed_plan(
+                seeds,
                 sa.text("""INSERT INTO plans
                 (id,code,name,price,price_year,currency,max_rooms,max_users,features,active,created_at)
                 VALUES (:id,:code,:name,:price,:annual,'VND',:rooms,:users,CAST(:features AS jsonb),true,CURRENT_TIMESTAMP)"""),
@@ -103,6 +107,26 @@ def upgrade():
                     "features": json.dumps({**core, **dict.fromkeys(advanced, code == "PRO")}),
                 },
             )
+
+    if context.is_offline_mode():
+        op.execute(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM plans) THEN "
+            + "; ".join(seeds)
+            + "; END IF; END $$"
+        )
+
+
+def seed_plan(seeds, statement, parameters):
+    if context.is_offline_mode():
+        seeds.append(
+            str(
+                statement.bindparams(**parameters).compile(
+                    dialect=op.get_bind().dialect, compile_kwargs={"literal_binds": True}
+                )
+            )
+        )
+    else:
+        op.get_bind().execute(statement, parameters)
 
 
 def downgrade():

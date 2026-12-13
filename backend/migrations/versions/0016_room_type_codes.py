@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
 revision = "0016_room_type_codes"
@@ -19,6 +19,9 @@ def upgrade():
         "valid_code", "room_types", "code IS NULL OR (code = btrim(code) AND length(code) > 0)"
     )
     op.execute("SELECT set_config('app.is_system','true',true)")
+    # Fresh-schema SQL export has no tenants to backfill. Online upgrades keep the original seed.
+    if context.is_offline_mode():
+        return
     connection = op.get_bind()
     masters = sa.table(
         "masters",
