@@ -3,7 +3,7 @@
 import unittest
 from decimal import Decimal
 
-from pms_api.finance.routes import line_amount
+from pms_api.finance.application import line_amount
 from pms_api.security import ApiError
 
 
