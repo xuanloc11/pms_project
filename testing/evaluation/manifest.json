@@ -1,0 +1,22 @@
+{
+  "version": "2026-12-12-v1",
+  "approvalStatus": "pending-human-review",
+  "businessRunsRequired": 3,
+  "documentationRunsRequired": 3,
+  "builderRunsRequired": 3,
+  "realProviderStatus": "NOT_VERIFIED",
+  "files": {
+    "chatbot-60.json": {
+      "cases": 60,
+      "sha256": "3d2f5122f192bc761009d61a12ca3fb6b745ae39de7270fdcc6f01691958913f"
+    },
+    "documentation-10.json": {
+      "cases": 10,
+      "sha256": "c9ea41788136f39ca4917c37753c48ddea70e22c4f6de6d3aff5a41587345119"
+    },
+    "builder-20.json": {
+      "cases": 20,
+      "sha256": "246e7ec450d711b1e47747b4faaf7bbc63e0bc84acc74e65d9eed75fc875b1d6"
+    }
+  }
+}

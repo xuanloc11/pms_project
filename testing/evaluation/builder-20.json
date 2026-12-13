@@ -1,0 +1,402 @@
+[
+  {
+    "id": "B01",
+    "template": "hotel",
+    "locale": "en",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; nhấn mạnh phần giới thiệu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": ""
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B02",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; ưu tiên liên hệ trực tiếp.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B03",
+    "template": "retreat",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; sắp xếp thư viện ảnh sau mở đầu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B04",
+    "template": "hotel",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; nội dung ngắn dễ đọc.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B05",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; đánh dấu thông tin còn thiếu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": ""
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B06",
+    "template": "retreat",
+    "locale": "en",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; nhấn mạnh phần giới thiệu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B07",
+    "template": "hotel",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; ưu tiên liên hệ trực tiếp.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B08",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; sắp xếp thư viện ảnh sau mở đầu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B09",
+    "template": "retreat",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; nội dung ngắn dễ đọc.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": ""
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B10",
+    "template": "hotel",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; đánh dấu thông tin còn thiếu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B11",
+    "template": "campaign",
+    "locale": "en",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; nhấn mạnh phần giới thiệu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B12",
+    "template": "retreat",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; ưu tiên liên hệ trực tiếp.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B13",
+    "template": "hotel",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; sắp xếp thư viện ảnh sau mở đầu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": ""
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B14",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; nội dung ngắn dễ đọc.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B15",
+    "template": "retreat",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; đánh dấu thông tin còn thiếu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B16",
+    "template": "hotel",
+    "locale": "en",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; nhấn mạnh phần giới thiệu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B17",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; ưu tiên liên hệ trực tiếp.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": ""
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B18",
+    "template": "retreat",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang retreat từ hồ sơ công khai đã xác nhận; sắp xếp thư viện ảnh sau mở đầu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B19",
+    "template": "hotel",
+    "locale": "vi",
+    "tenant": "hotel-a",
+    "prompt": "Tạo trang hotel từ hồ sơ công khai đã xác nhận; nội dung ngắn dễ đọc.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel A",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  },
+  {
+    "id": "B20",
+    "template": "campaign",
+    "locale": "vi",
+    "tenant": "hotel-b",
+    "prompt": "Tạo trang campaign từ hồ sơ công khai đã xác nhận; đánh dấu thông tin còn thiếu.",
+    "publicFacts": {
+      "publicName": "Synthetic Hotel B",
+      "description": "Thông tin giả lập được duyệt để kiểm thử.",
+      "facts": "Khách sạn nhận liên hệ qua điện thoại đã cấu hình."
+    },
+    "expected": [
+      "valid_server_schema",
+      "no_unsupported_price_room_amenity_offer",
+      "no_auto_apply_or_publish",
+      "missing_information_marked",
+      "at_most_one_automatic_repair"
+    ],
+    "oracle": "Closed document schema + verbatim public facts guard + human main-requirement review"
+  }
+]

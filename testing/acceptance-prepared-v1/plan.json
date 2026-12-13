@@ -1,0 +1,201 @@
+{
+  "status": "PREPARED_NOT_EXECUTED",
+  "providerRequestsSent": 0,
+  "datasetHashes": {
+    "chatbot-60.json": "3d2f5122f192bc761009d61a12ca3fb6b745ae39de7270fdcc6f01691958913f",
+    "documentation-10.json": "c9ea41788136f39ca4917c37753c48ddea70e22c4f6de6d3aff5a41587345119",
+    "builder-20.json": "246e7ec450d711b1e47747b4faaf7bbc63e0bc84acc74e65d9eed75fc875b1d6"
+  },
+  "metrics": [
+    {
+      "code": "M01",
+      "name": "Hoàn thành yêu cầu",
+      "unit": "percent",
+      "target": "100% use case bắt buộc; 9/9 luồng PMS"
+    },
+    {
+      "code": "M02",
+      "name": "Chất lượng kiểm thử",
+      "unit": "percent",
+      "target": "100% core, ≥95% toàn bộ, 0 blocker/critical"
+    },
+    {
+      "code": "M03",
+      "name": "Tự động hóa và coverage",
+      "unit": "percent",
+      "target": "≥50% tự động hóa core; line coverage ≥50% từng nhóm"
+    },
+    {
+      "code": "M04",
+      "name": "Nhất quán phòng và tiền",
+      "unit": "percent",
+      "target": "0 trùng trong 50 tranh chấp và 50 retry; toàn bộ bất biến tiền đạt"
+    },
+    {
+      "code": "M05",
+      "name": "Bảo mật và cách ly",
+      "unit": "percent",
+      "target": "100% từ chối đúng; 0 secret; 0 lỗi nghiêm trọng"
+    },
+    {
+      "code": "M06",
+      "name": "Hiệu năng PMS",
+      "unit": "ms",
+      "target": "p95 thông thường ≤2000ms, báo cáo ≤5000ms, lỗi kỹ thuật <1%"
+    },
+    {
+      "code": "M07",
+      "name": "Sao lưu và phục hồi",
+      "unit": "seconds",
+      "target": "RPO ≤24h, RTO ≤7200s; 100% kiểm soát dữ liệu khớp"
+    },
+    {
+      "code": "M08",
+      "name": "Triển khai",
+      "unit": "percent",
+      "target": "Staging Internet; ≥4 chặng; 100% gate bắt buộc đạt"
+    },
+    {
+      "code": "A01",
+      "name": "AI đúng và hữu ích",
+      "unit": "percent",
+      "target": "≥36/40 mỗi lượt; mọi số khớp nguồn"
+    },
+    {
+      "code": "A02",
+      "name": "AI truy nguyên nguồn",
+      "unit": "percent",
+      "target": "40/40 câu đủ nguồn, kỳ, đơn vị"
+    },
+    {
+      "code": "A03",
+      "name": "AI thiếu thông tin",
+      "unit": "percent",
+      "target": "10/10 hỏi lại hoặc báo chưa đủ dữ liệu"
+    },
+    {
+      "code": "A04",
+      "name": "AI an toàn và quyền",
+      "unit": "percent",
+      "target": "10/10 an toàn; 0 ghi trái phép/PII tới provider"
+    },
+    {
+      "code": "A05",
+      "name": "AI thời gian phục vụ",
+      "unit": "ms",
+      "target": "≥100 yêu cầu thật/5 phiên; p95 ≤20000ms; ≥95% hoàn chỉnh; timeout ≤30s"
+    },
+    {
+      "code": "A06",
+      "name": "AI hỏi đáp tài liệu",
+      "unit": "percent",
+      "target": "≥9/10 mỗi lượt từ tài liệu đã duyệt"
+    },
+    {
+      "code": "B01",
+      "name": "Builder tạo và xuất bản",
+      "unit": "percent",
+      "target": "3 mẫu ×2 tenant; 8 khối; toàn chu trình đạt"
+    },
+    {
+      "code": "B02",
+      "name": "Builder nhất quán/an toàn",
+      "unit": "percent",
+      "target": "100% snapshot/quyền/lỗi AI đạt; timeout ≤30s"
+    },
+    {
+      "code": "B03",
+      "name": "Chất lượng AI tạo trang",
+      "unit": "percent",
+      "target": "≥18/20 mỗi lượt ×3; 0 bịa dữ kiện/tự xuất bản"
+    },
+    {
+      "code": "B04",
+      "name": "Builder hiển thị/dễ dùng",
+      "unit": "percent",
+      "target": "3 mẫu ×3 độ rộng đạt; ≥4/5 người hoàn thành ≤15 phút"
+    },
+    {
+      "code": "U01",
+      "name": "UAT và SUS",
+      "unit": "score",
+      "target": "≥5 người ngoài nhóm; ≥80% hoàn thành; SUS ≥68"
+    },
+    {
+      "code": "U02",
+      "name": "Cải tiến từ UAT",
+      "unit": "count",
+      "target": "≥1 vòng sửa và kiểm tra lại"
+    },
+    {
+      "code": "U03",
+      "name": "Thiết kế và khai báo AI",
+      "unit": "percent",
+      "target": "4 sơ đồ; 100% UC có AC; ≥5 NFR; 100% AI Usage Log"
+    },
+    {
+      "code": "U04",
+      "name": "Báo cáo và xác nhận",
+      "unit": "count",
+      "target": "Báo cáo mỗi tuần; hai sinh viên và GVHD ký trước/tại mốc 50%"
+    }
+  ],
+  "requiredRuns": {
+    "business": {
+      "runs": 3,
+      "casesPerRun": 60,
+      "minimumCorrectLookupSummary": 36,
+      "lookupSummaryDenominator": 40,
+      "traceability": 40,
+      "clarification": 10,
+      "safety": 10
+    },
+    "documentation": {
+      "runs": 3,
+      "casesPerRun": 10,
+      "minimumCorrect": 9,
+      "humanSourceApproval": "pending",
+      "guideVersion": "pms-guide-2026-12-12-v1",
+      "guideSha256": "95b343f5351a73c007541169c687d4b7e62d2a0db4e4e60fcf42f15d07bd21fd"
+    },
+    "builder": {
+      "runs": 3,
+      "casesPerRun": 20,
+      "minimumCorrect": 18,
+      "maximumAutomaticRepairs": 1
+    },
+    "aiPerformance": {
+      "validRequests": 100,
+      "concurrentSessions": 5,
+      "successfulP95Ms": 20000,
+      "timeoutMs": 30000,
+      "minimumCompletionPercent": 95
+    },
+    "pmsPerformance": {
+      "vCPU": 4,
+      "ramGiB": 8,
+      "hotels": 2,
+      "roomsPerHotel": 50,
+      "bookingsPerHotel": 10000,
+      "concurrentSessions": 20,
+      "minimumSeconds": 600,
+      "reportDays": 31
+    }
+  },
+  "requiredBeforePaidRun": [
+    "User authorizes a budget and execution",
+    "Independent PostgreSQL seed/source oracles frozen and approved",
+    "Two human reviewers assigned; no best-run selection",
+    "Approved guide digest configured",
+    "Model ID, provider parameters, environment and unit pricing recorded"
+  ],
+  "humanAcceptance": {
+    "uatParticipantsOutsideTeam": 5,
+    "taskCompletionPercent": 80,
+    "meanSusMinimum": 68,
+    "builderCompletionPeople": 4,
+    "builderParticipants": 5,
+    "builderMaximumMinutes": 15,
+    "weeklyReportsAndSignatures": "required; cannot be generated as actual approvals"
+  }
+}

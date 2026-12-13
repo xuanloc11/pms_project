@@ -1,0 +1,182 @@
+[
+  {
+    "id": "D01",
+    "category": "documentation",
+    "question": "Hướng dẫn đặt phòng",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "booking"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#booking",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D02",
+    "category": "documentation",
+    "question": "Hướng dẫn nhận phòng",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "checkin"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#checkin",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D03",
+    "category": "documentation",
+    "question": "Hướng dẫn trả phòng",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "checkout"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#checkout",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D04",
+    "category": "documentation",
+    "question": "Hướng dẫn thu tiền",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "payment"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#payment",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D05",
+    "category": "documentation",
+    "question": "Hướng dẫn hoàn tiền",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "refund"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#refund",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D06",
+    "category": "documentation",
+    "question": "Hướng dẫn buồng phòng",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "housekeeping"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#housekeeping",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D07",
+    "category": "documentation",
+    "question": "Hướng dẫn giá",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "rates"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#rates",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D08",
+    "category": "documentation",
+    "question": "Hướng dẫn Channex OTA",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "ota"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#ota",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D09",
+    "category": "documentation",
+    "question": "Hướng dẫn marketing landing page",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "marketing"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#marketing",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  },
+  {
+    "id": "D10",
+    "category": "documentation",
+    "question": "Hướng dẫn bảo mật và quyền",
+    "tenant": "hotel-a",
+    "role": "HOTEL_OWNER",
+    "expected": {
+      "intent": "documentation",
+      "metric": "none",
+      "start": "",
+      "end": "",
+      "currency": "",
+      "topic": "security"
+    },
+    "expectedTool": "documentation",
+    "source": "pms-guide-2026-12-12-v1#security",
+    "oracle": "Versioned knowledge.py excerpt; no business query"
+  }
+]
