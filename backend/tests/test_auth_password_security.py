@@ -30,14 +30,16 @@ class PasswordChangeSecurityTests(unittest.TestCase):
 
         self.enterContext(patch("pms_api.security.set_context"))
         self.transaction = self.enterContext(patch("pms_api.security.db"))
-        self.database = self.enterContext(patch("pms_api.auth.routes.db"))
-        self.enterContext(patch("pms_api.auth.routes.lock_current_user", authenticated_user))
-        self.attempt = self.enterContext(patch("pms_api.auth.routes.count_attempt", return_value=1))
+        self.database = self.enterContext(patch("pms_api.auth.application.db"))
+        self.enterContext(patch("pms_api.auth.application.lock_current_user", authenticated_user))
+        self.attempt = self.enterContext(
+            patch("pms_api.auth.application.count_attempt", return_value=1)
+        )
         self.verify = self.enterContext(
-            patch("pms_api.auth.routes.check_password_hash", return_value=False)
+            patch("pms_api.auth.application.check_password_hash", return_value=False)
         )
         self.hash_password = self.enterContext(
-            patch("pms_api.auth.routes.generate_password_hash", return_value="new-hash")
+            patch("pms_api.auth.application.generate_password_hash", return_value="new-hash")
         )
         self.client = self.app.test_client()
 
@@ -125,7 +127,7 @@ class MembershipRoleValidationTests(unittest.TestCase):
         with (
             patch("pms_api.security.set_context"),
             patch("pms_api.security.db"),
-            patch("pms_api.admin.routes.db") as database,
+            patch("pms_api.admin.application.db") as database,
         ):
             database.session.scalar.return_value = membership
             for role in ([], {}, None, True, 123, 1.5):

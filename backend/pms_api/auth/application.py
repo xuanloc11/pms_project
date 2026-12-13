@@ -7,18 +7,11 @@ from sqlalchemy.dialects.postgresql import insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from pms_api.ports import runtime
+from pms_api.security import authenticate
 
 from ..core_models import AuthSession, LoginAttempt, Tenant, TenantUser, User, utcnow
 from ..extensions import db
-from ..security import (
-    COOKIE,
-    ApiError,
-    audit,
-    authenticate,
-    check_origin,
-    digest,
-    set_context,
-)
+from ..security import COOKIE, ApiError, audit, check_origin, digest, set_context
 
 DUMMY_HASH = generate_password_hash("invalid-account-placeholder")
 
@@ -37,15 +30,17 @@ def validate_email(email):
     if (
         len(email) > 254
         or not separator
-        or not local
-        or len(local) > 64
+        or (not local)
+        or (len(local) > 64)
         or local.startswith(".")
         or local.endswith(".")
-        or ".." in local
-        or not re.fullmatch(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+", local)
+        or (".." in local)
+        or (not re.fullmatch("[a-z0-9!#$%&'*+/=?^_`{|}~.-]+", local))
         or any(
-            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-            for label in domain.split(".")
+            (
+                not re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in domain.split(".")
+            )
         )
     ):
         raise ApiError(422, "invalid_email", "Email không hợp lệ.")
@@ -103,6 +98,39 @@ def count_attempt(key):
     return db.session.execute(stmt).scalar_one()
 
 
+def lock_current_user():
+    actor = authenticate()
+    user = db.session.scalar(
+        select(User)
+        .where(User.id == actor.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not user or not user.active:
+        raise ApiError(401, "unauthenticated", "Vui lòng đăng nhập lại.")
+    session = db.session.scalar(
+        select(AuthSession)
+        .where(
+            AuthSession.token_hash == runtime().state.auth_session.token_hash,
+            AuthSession.user_id == user.id,
+            AuthSession.expires_at > utcnow(),
+        )
+        .execution_options(populate_existing=True)
+    )
+    if session is None:
+        raise ApiError(401, "unauthenticated", "Vui lòng đăng nhập lại.")
+    runtime().state.auth_session = session
+    return user
+
+
+def __getattr__(name):
+    if name in {"URL", "auth"}:
+        from importlib import import_module
+
+        return getattr(import_module(".urls", __package__), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def handle_login():
     check_origin()
     data = runtime().payload()
@@ -110,16 +138,15 @@ def handle_login():
     password = data.get("password", "")
     if not isinstance(password, str) or len(password) > 128:
         raise ApiError(401, "invalid_credentials", "Email hoặc mật khẩu không đúng.")
-    runtime().state.commit_on_error = True  # Failed attempts persist across workers/restarts.
+    runtime().state.commit_on_error = True
     limited = count_attempt("ip:" + (runtime().request.remote_addr or "unknown")) > 60
     if not limited:
         limited = count_attempt("email:" + email) > 10
     if limited:
         raise ApiError(429, "rate_limited", "Bạn đã thử đăng nhập nhiều lần. Vui lòng chờ 15 phút.")
-    # Session creation must finish before account changes revoke its sessions.
     user = db.session.scalar(select(User).where(User.email == email).with_for_update(read=True))
     valid = check_password_hash(user.password_hash if user else DUMMY_HASH, password)
-    if not user or not user.active or not valid:
+    if not user or not user.active or (not valid):
         raise ApiError(401, "invalid_credentials", "Email hoặc mật khẩu không đúng.")
     runtime().state.commit_on_error = False
     previous = runtime().request.cookies.get(COOKIE)
@@ -173,8 +200,18 @@ def handle_change_password():
     user = lock_current_user()
     data = runtime().payload()
     previous = data.get("currentPassword", "")
-    if not isinstance(previous, str) or not check_password_hash(user.password_hash, previous):
+    runtime().state.commit_on_error = True
+    if count_attempt("password-change:user:" + user.id) > 10:
+        raise ApiError(
+            429, "rate_limited", "Bạn đã thử đổi mật khẩu nhiều lần. Vui lòng chờ 15 phút."
+        )
+    if (
+        not isinstance(previous, str)
+        or not 1 <= len(previous) <= 128
+        or (not check_password_hash(user.password_hash, previous))
+    ):
         raise ApiError(403, "invalid_password", "Mật khẩu hiện tại không đúng.")
+    runtime().state.commit_on_error = False
     user.password_hash = generate_password_hash(validate_password(data.get("newPassword")))
     db.session.query(AuthSession).filter(
         AuthSession.user_id == user.id,
@@ -183,36 +220,11 @@ def handle_change_password():
     return runtime().json_response(ok=True)
 
 
-def lock_current_user():
-    actor = authenticate()
-    user = db.session.scalar(
-        select(User)
-        .where(User.id == actor.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if not user or not user.active:
-        raise ApiError(401, "unauthenticated", "Vui lòng đăng nhập lại.")
-    session = db.session.scalar(
-        select(AuthSession)
-        .where(
-            AuthSession.token_hash == runtime().state.auth_session.token_hash,
-            AuthSession.user_id == user.id,
-            AuthSession.expires_at > utcnow(),
-        )
-        .execution_options(populate_existing=True)
-    )
-    if session is None:
-        raise ApiError(401, "unauthenticated", "Vui lòng đăng nhập lại.")
-    runtime().state.auth_session = session
-    return user
-
-
 def handle_update_profile():
     user = lock_current_user()
     data = runtime().payload()
     name = data.get("name")
-    if set(data) != {"name"} or not isinstance(name, str) or not 1 <= len(name.strip()) <= 160:
+    if set(data) != {"name"} or not isinstance(name, str) or (not 1 <= len(name.strip()) <= 160):
         raise ApiError(422, "invalid_profile", "Chỉ sửa họ tên, từ 1 đến 160 ký tự.")
     user.name = name.strip()
     audit("profile.updated", "user", user.id)

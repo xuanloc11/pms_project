@@ -109,7 +109,7 @@ class HousekeepingBatchTests(DomainTestCase):
                 raise ApiError(409, "test_conflict", "Conflict")
             return generate_day_plan(tenant_id, day)
 
-        with patch("pms_api.housekeeping.routes.generate_day_plan", side_effect=fail_on_last):
+        with patch("pms_api.housekeeping.application.generate_day_plan", side_effect=fail_on_last):
             response = self.batch()
         self.assertEqual(response.status_code, 409, response.json)
         self.assertEqual(self.tasks(), [])
