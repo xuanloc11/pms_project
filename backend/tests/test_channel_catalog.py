@@ -22,7 +22,9 @@ from tests.test_channels_integration import PROPERTY, REMOTE_RATE, REMOTE_ROOM, 
 class ChannelCatalogTests(ChannelTestCase):
     def setUp(self):
         super().setUp()
-        provider_patch = patch("pms_api.channels.routes.ChannexClient", return_value=self.provider)
+        provider_patch = patch(
+            "pms_api.channels.application.ChannexClient", return_value=self.provider
+        )
         provider_patch.start()
         self.addCleanup(provider_patch.stop)
         self.provider.catalog.reset_mock()

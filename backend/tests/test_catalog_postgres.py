@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from pms_api.catalog.application import adjust_inventory, lock_inventory
 from pms_api.catalog.models import (
     DEFAULT_UNITS,
     Master,
@@ -10,7 +11,6 @@ from pms_api.catalog.models import (
     RoomTypeAvailability,
     ensure_default_units,
 )
-from pms_api.catalog.routes import adjust_inventory, lock_inventory
 from pms_api.extensions import db
 from pms_api.security import set_context
 from tests.domain_fixture import DomainTestCase

@@ -1,6 +1,6 @@
 import unittest
 
-from pms_api.catalog.routes import date_range, money_value, validated_settings
+from pms_api.catalog.application import date_range, money_value, validated_settings
 from pms_api.security import ApiError
 
 

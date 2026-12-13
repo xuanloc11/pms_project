@@ -4,7 +4,7 @@ from unittest import TestCase
 
 from flask import Flask
 
-from pms_api.admin.channex_remote import property_input
+from pms_api.admin.channex_remote_application import property_input
 from pms_api.currencies import HOTEL_CURRENCIES, is_hotel_currency
 from pms_api.security import ApiError
 
