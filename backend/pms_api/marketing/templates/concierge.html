@@ -1,0 +1,226 @@
+<style>
+  #dm {
+    position: fixed;
+    right: clamp(14px, 3vw, 36px);
+    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 50;
+    font:
+      15px/1.5 system-ui,
+      sans-serif;
+    color: #392734;
+    --plum: #612e49;
+  }
+  #dm [hidden] {
+    display: none !important;
+  }
+  #dm button,
+  #dm input,
+  #dm select {
+    font: inherit;
+    min-width: 0;
+    border-radius: 12px;
+    padding: 9px 12px;
+    border: 1px solid #dfd3d7;
+    background: white;
+    color: var(--plum);
+  }
+  #dm button {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  #dm button:hover {
+    background: #f9edf2;
+  }
+  #dm .primary {
+    background: var(--plum);
+    color: white;
+    border: 0;
+  }
+  #dm .primary:hover {
+    background: #824466;
+  }
+  #dm #dm-launch {
+    border-radius: 28px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 14px 20px;
+    box-shadow: 0 5px 22px #34122935;
+  }
+  #dm-panel {
+    width: min(388px, calc(100vw - 36px));
+    height: min(620px, calc(100dvh - 48px));
+    border-radius: 22px;
+    box-shadow: 0 12px 60px #36142c38;
+    background: #fffcf9;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #ede4df;
+  }
+  #dm .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: var(--plum);
+    color: #fff;
+  }
+  #dm .bar button {
+    margin-left: auto;
+    color: white;
+    background: transparent;
+    font-size: 22px;
+    padding: 0 10px;
+    border: 0;
+  }
+  #dm .bar small {
+    display: block;
+    color: #f3dce5;
+  }
+  #dm-log {
+    flex: 1;
+    overflow: auto;
+    padding: 16px;
+    overscroll-behavior: contain;
+    min-height: 72px;
+  }
+  #dm-log p {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    background: #f3ebe6;
+    padding: 11px 14px;
+    border-radius: 15px 15px 15px 3px;
+    margin: 0 18px 12px 0;
+  }
+  #dm-log p.mine {
+    background: var(--plum);
+    color: white;
+    margin: 0 0 12px 32px;
+    border-radius: 15px 15px 3px;
+  }
+  #dm .chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 0 13px 10px;
+  }
+  #dm .chips button {
+    font-size: 13px;
+    border-radius: 22px;
+    padding: 7px 10px;
+  }
+  #dm form {
+    display: flex;
+    gap: 6px;
+    padding: 12px;
+    border-top: 1px solid #eee2e7;
+  }
+  #dm input {
+    font-size: 16px;
+    flex: 1;
+  }
+  #dm #dm-dates {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: 13px;
+    overflow: auto;
+  }
+  #dm-dates label {
+    min-width: 0;
+  }
+  #dm-dates input,
+  #dm-dates select {
+    display: block;
+    width: 100%;
+    padding: 6px;
+    margin-top: 4px;
+    font-size: 14px;
+  }
+  #dm-log a {
+    color: var(--plum);
+    display: block;
+    font-weight: 600;
+    margin: 6px 0 14px;
+    text-decoration: underline;
+  }
+  #dm button:disabled {
+    opacity: 0.55;
+  }
+  @media (max-height: 510px) {
+    #dm .chips,
+    #dm .bar small {
+      display: none;
+    }
+    #dm .bar {
+      padding: 4px 12px;
+    }
+    #dm-panel {
+      overflow: auto;
+    }
+    #dm-log {
+      min-height: 82px;
+    }
+  }
+</style>
+<aside id="dm" aria-label="Tư vấn Dốc Mận">
+  <button
+    type="button"
+    class="primary"
+    id="dm-launch"
+    aria-expanded="false"
+    aria-controls="dm-panel"
+  >
+    <svg
+      width="21"
+      height="21"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      aria-hidden="true"
+    >
+      <path d="M21 11a9 9 0 0 1-13 8l-5 2 1-6a9 9 0 1 1 17-4Z" />
+      <path d="M8 10h8M8 14h5" /></svg
+    >Hỏi Dốc Mận
+  </button>
+  <div id="dm-panel" hidden role="dialog" aria-label="Hỏi Dốc Mận">
+    <div class="bar">
+      <span style="font-size: 28px" aria-hidden="true">❀</span>
+      <div><strong>Dốc Mận · Đà Lạt</strong><small>Trợ lý tự động · Tư vấn đặt phòng</small></div>
+      <button type="button" aria-label="Đóng tư vấn">×</button>
+    </div>
+    <div id="dm-log" role="log" aria-live="polite">
+      <p>Chào bạn, mình là trợ lý của Dốc Mận. Bạn định ghé Đà Lạt hôm nào, đi mấy người nhỉ?</p>
+    </div>
+    <div class="chips">
+      <button>Phòng trống</button><button>Ưu đãi</button><button>Tiện ích</button
+      ><button>Đặt phòng</button>
+    </div>
+    <form id="dm-dates" hidden>
+      <label>Nhận phòng<input type="date" required name="arrival" /></label>
+      <label>Trả phòng<input type="date" required name="departure" /></label>
+      <label
+        >Số khách<select name="guests">
+          <option>1</option>
+          <option selected>2</option>
+          <option>3</option>
+          <option>4</option>
+        </select></label
+      >
+      <label
+        >Tối đa mỗi đêm<input type="number" min="1" step="1" name="budget" placeholder="VND"
+      /></label>
+      <button type="button">Để sau</button><button class="primary">Xem giá</button>
+    </form>
+    <form id="dm-chat">
+      <input
+        maxlength="240"
+        required
+        aria-label="Câu hỏi cho Dốc Mận"
+        autocomplete="off"
+        placeholder="Ví dụ, 2 người dưới 700k"
+      /><button class="primary">Gửi</button>
+    </form>
+  </div>
+</aside>

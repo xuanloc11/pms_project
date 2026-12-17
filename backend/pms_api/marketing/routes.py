@@ -368,11 +368,20 @@ def public_page(site_slug, page_slug):
             abort(404)
         # Narrow tenant context solely to recheck current status, without SYSTEM/service bypass.
         set_context(tenant_id=publication.tenant_id)
-        status = db.session.scalar(select(Tenant.status).where(Tenant.id == publication.tenant_id))
-        if status != "active":
+        tenant = db.session.get(Tenant, publication.tenant_id)
+        if tenant is None or tenant.status != "active":
             abort(404)
-        response = html_response(publication.html)
-        response.set_etag(publication.etag)
+        from . import concierge
+
+        if request.args.get("concierge") == "offers":
+            if not concierge.enabled(publication):
+                abort(404)
+            return concierge.lookup(tenant)
+        if concierge.enabled(publication):
+            response = concierge.with_chat(publication)
+        else:
+            response = html_response(publication.html)
+            response.set_etag(publication.etag)
         response.make_conditional(request)
         return response
     finally:

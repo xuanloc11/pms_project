@@ -370,6 +370,31 @@ class MarketingTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_guest_widget_is_opt_in_and_validates_stay(self):
+        from pms_api.marketing import concierge
+
+        page, artifact = self.approve(self.ready())
+        response, _ = self.publish(page, artifact)
+        url = response.get_json()["publishedUrl"]
+        plain = self.client.get(url)
+        self.assertNotIn(b"dm-launch", plain.data)
+        self.assertEqual(self.client.get(url + "?concierge=offers").status_code, 404)
+        site, slug = url.split("/")[-2:]
+        with patch.object(concierge, "PAGE", ("hotel-a", site, slug)):
+            live = self.client.get(url, headers={"If-None-Match": plain.headers["ETag"]})
+            self.assertIn(b"dm-launch", live.data)
+            self.assertIn("script-src 'sha256-", live.headers["Content-Security-Policy"])
+            self.assertNotIn("script-src 'unsafe-inline'", live.headers["Content-Security-Policy"])
+            self.assertEqual(self.client.get(url + "?concierge=offers").status_code, 400)
+            start = datetime.now(UTC).date() + timedelta(days=3)
+            path = url + f"?concierge=offers&arrival={start}&departure="
+            self.assertEqual(self.client.get(path + str(start)).status_code, 400)
+            with patch.object(concierge, "offers", return_value=[]) as read:
+                result = self.client.get(path + str(start + timedelta(days=2)))
+                self.assertEqual(result.json, {"offers": []})
+                self.assertIn("no-store", result.headers["Cache-Control"])
+                read.assert_called_once_with("hotel-a", start, start + timedelta(days=2))
+
     def test_suspended_hotel_public_page_is_404_even_with_etag(self):
         page, artifact = self.approve(self.ready())
         response, _ = self.publish(page, artifact)
