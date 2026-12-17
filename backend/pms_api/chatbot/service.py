@@ -204,6 +204,9 @@ def result(row):
             "role": "assistant",
             "content": answer["content"],
             "sources": answer.get("sources", []),
+            "intent": answer.get("intent"),
+            "retrievedAt": answer.get("retrievedAt"),
+            "timezone": answer.get("timezone"),
         },
         "model": row.model,
     }
