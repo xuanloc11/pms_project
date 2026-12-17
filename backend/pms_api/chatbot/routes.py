@@ -11,7 +11,7 @@ from ..extensions import db
 from ..security import payload, require_tenant
 from . import service
 from .application import resolve
-from .models import ChatbotRequest
+from .models import ChatbotRequest, utcnow
 from .tools import authorize_replay
 
 
@@ -89,6 +89,11 @@ def messages(tenant_id):
             db.session.commit()
             raise
         resolved["policyVersion"] = service.POLICY_VERSION
+        resolved["retrievedAt"] = next(
+            (source["asOf"] for source in resolved.get("sources", []) if source.get("asOf")),
+            utcnow().isoformat(),
+        )
+        resolved["timezone"] = (g.tenant.settings or {}).get("timezone", "Asia/Ho_Chi_Minh")
         saved.status, saved.answer = "completed", json.dumps(resolved, ensure_ascii=False)
         db.session.flush()
         return jsonify(service.result(saved))
