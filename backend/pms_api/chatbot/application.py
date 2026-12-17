@@ -91,7 +91,6 @@ def resolve(tenant_id, plan, *, guide_digest=None):
     series = report.get("series", [])
     if intent == "summary" and len(series) >= 2:
         lines.extend(summary_lines(plan["metric"], series, report["currency"]))
-    lines.append("Nguồn: " + report["source"])
     return {
         **envelope,
         "content": "\n".join(lines),
