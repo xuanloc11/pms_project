@@ -18,7 +18,10 @@ test('quick prompts reuse loaded workspace without chat requests, show source an
   await expect(page.getByLabel('Câu hỏi của bạn')).toHaveValue('Có bao nhiêu phòng?')
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(page.locator('.is-assistant')).toContainText('Có 2 phòng đang hoạt động.')
-  await expect(page.locator('.pms-chat-source')).toContainText('Nguồn: workspace')
+  await expect(page.locator('.pms-chat-source')).toContainText('Lấy lúc')
+  await expect(page.locator('.is-assistant')).not.toContainText('Nguồn:')
+  await expect(page.locator('.pms-chat-source')).not.toContainText('ngày nghiệp vụ')
+  await expect(page.locator('.pms-chat-source')).not.toContainText('Asia/Ho_Chi_Minh')
   expect(providerRequests).toBe(0)
   expect(workspaceRequests).toBe(1)
   await page.getByRole('button', { name: 'Đổi khách sạn' }).click()
@@ -86,4 +89,30 @@ test('AI report request does not contain the locally answered workspace exchange
   expect(data.messages).toHaveLength(1)
   expect(data.messages[0].content).toMatch(/^Doanh thu phòng từ/)
   expect(JSON.stringify(data)).not.toContain('phòng đang hoạt động')
+})
+
+test('workspace details accept free wording and missing data offers a corrected question', async ({
+  page,
+}) => {
+  let providerRequests = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/chatbot/messages')) providerRequests++
+  })
+  await page.goto('/tests/browser/index.html?view=chat-workspace')
+  await page.getByLabel('Câu hỏi của bạn').fill('Cho tôi xem thông tin phòng 1')
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  await expect(page.locator('.is-assistant').last()).toContainText('Phòng: 1')
+  await expect(page.locator('.is-assistant').last()).toContainText('Sạch')
+  await page.getByLabel('Câu hỏi của bạn').fill('Thông tin phòng 999')
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  await expect(page.locator('.is-assistant').last()).toContainText('Chưa tìm thấy')
+  await page
+    .locator('.pms-chat-rephrases')
+    .last()
+    .getByRole('button', { name: 'Danh sách phòng và tình trạng?', exact: true })
+    .click()
+  await expect(page.getByLabel('Câu hỏi của bạn')).toHaveValue('Danh sách phòng và tình trạng?')
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  await expect(page.locator('.is-assistant').last()).toContainText('2 mục')
+  expect(providerRequests).toBe(0)
 })

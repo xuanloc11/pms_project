@@ -56,6 +56,20 @@ FORCE RLS theo tenant + actor. Raw prompt không được lưu; hash và đáp �
 UI dừng chờ tối đa 30 giây và có liên kết tới báo cáo thông thường khi lỗi. Một
 request đang chạy hoặc chưa rõ kết quả không tự tạo lần gọi provider trả phí mới.
 
+Tra cứu tại chỗ không còn giới hạn ở các câu đếm cố định: `workspace_records.py`
+chiếu các trường được phép của phòng, hạng phòng, giá ngày, dịch vụ, đặt phòng,
+cấu hình, quỹ/chứng từ, buồng phòng và kho từ workspace đã tải. Giao diện tìm theo
+từ khóa, số phòng, tầng hoặc trạng thái; giá cơ bản được ghi rõ, không coi là báo
+giá cho một kỳ mới. Kết quả danh sách chỉ phản ánh dữ liệu đã tải, không tự cộng
+tiền tệ hoặc suy ra tổng toàn hệ thống. Không có dữ liệu khớp thì đề xuất câu hỏi
+cụ thể để người dùng chọn/sửa, không tự đổi kỳ báo cáo. Ngữ cảnh tại chỗ không đi
+vào lịch sử gửi AI. Thay đổi feature/role làm đổi `accessVersion` và tạo hội thoại
+mới, tránh giữ dữ liệu đã bị thu hồi quyền.
+
+Phần phản hồi trên UI chỉ hiển thị thời gian lấy dữ liệu; nguồn/API, kỳ và tiền
+tệ vẫn được giữ trong metadata để kiểm chứng. Các dòng nguồn trong câu trả lời
+cache cũ được ẩn khi render; kỳ báo cáo trong nội dung trả lời vẫn được giữ.
+
 ## Kiểm chứng
 
 Từ backend: `.venv/Scripts/python.exe scripts/run_unit_tests.py`.

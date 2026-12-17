@@ -221,7 +221,89 @@ test('workspace suggestion renders a sourced answer without a provider request e
       /Có 3 phòng đang hoạt động/,
     )
     assert.equal(mounted.container.querySelectorAll('.pms-chat-source').length, 1)
+    assert.match(mounted.container.querySelector('.pms-chat-source').textContent, /Lấy lúc/)
+    assert.doesNotMatch(
+      mounted.container.querySelector('.is-assistant').textContent,
+      /Nguồn:|workspace|ngày nghiệp vụ|Asia\//,
+    )
     assert.equal(mounted.container.querySelectorAll('.is-user').length, 1)
+    assert.deepEqual(calls, ['/chatbot/config'])
+  })
+})
+
+test('report replies hide old source lines and show the source retrieval time', async () => {
+  await withChatDom(async ({ React, act, load, mount, click, window }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const request = async (path) =>
+      path.endsWith('/config')
+        ? { available: true }
+        : {
+            reply: {
+              role: 'assistant',
+              content:
+                'Kỳ 2026-12-10 → 2026-12-17, VND.\nThu ròng: 123 VND.\nNguồn: /api/tenants/a/reports/financial?currency=VND',
+              sources: [
+                { source: '/api/tenants/a/reports/financial', asOf: '2026-12-17T14:32:56Z' },
+              ],
+              timezone: 'Asia/Ho_Chi_Minh',
+            },
+          }
+    const view = await mount(React.createElement(ChatConversation, { request }))
+    const textarea = view.container.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+        textarea,
+        'Doanh thu 2026-12-10 2026-12-17 VND',
+      )
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await click(view.container.querySelector('button[type="submit"]'))
+    const answer = view.container.querySelector('.is-assistant').textContent
+    assert.match(answer, /123 VND/)
+    assert.match(answer, /Lấy lúc.*21:32:56/)
+    assert.doesNotMatch(answer, /Nguồn:|\/api\/|Asia\/|ngày nghiệp vụ/)
+  })
+})
+
+test('unmatched workspace queries offer an editable question without a provider call', async () => {
+  await withChatDom(async ({ React, act, load, mount, click, window }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const calls = [],
+      now = Date.now()
+    const workspaceScope = { tenantId: 'a', actorId: 'owner', role: 'HOTEL_OWNER' }
+    const workspaceContext = {
+      version: 1,
+      ...workspaceScope,
+      asOf: new Date(now).toISOString(),
+      expiresAt: new Date(now + 300000).toISOString(),
+      metrics: {},
+      timezone: 'Asia/Ho_Chi_Minh',
+      sections: { rooms: [{ room: '101', condition: 'clean' }] },
+    }
+    const request = async (path) => {
+      calls.push(path)
+      return { available: false }
+    }
+    const view = await mount(
+      React.createElement(ChatConversation, { request, workspaceContext, workspaceScope }),
+    )
+    const textarea = view.container.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+        textarea,
+        'Thông tin phòng 999',
+      )
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await click(view.container.querySelector('button[type="submit"]'))
+    assert.match(view.container.querySelector('.is-assistant').textContent, /Chưa tìm thấy/)
+    await click(view.container.querySelector('.pms-chat-rephrases button'))
+    assert.equal(textarea.value, 'Danh sách phòng và tình trạng?')
+    await click(view.container.querySelector('button[type="submit"]'))
+    assert.match(
+      [...view.container.querySelectorAll('.is-assistant')].at(-1).textContent,
+      /101.*Sạch/,
+    )
     assert.deepEqual(calls, ['/chatbot/config'])
   })
 })

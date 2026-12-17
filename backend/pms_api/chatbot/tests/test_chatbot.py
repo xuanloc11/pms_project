@@ -330,6 +330,9 @@ class ChatbotTests(unittest.TestCase):
             first = self.send()
             self.assertEqual(first.status_code, 200, first.get_json())
             self.assertIn("123.4567 VND", first.get_json()["reply"]["content"])
+            self.assertNotIn("Nguồn:", first.json["reply"]["content"])
+            self.assertEqual(first.json["reply"]["sources"][0]["source"], source["source"])
+            self.assertEqual(first.json["reply"]["retrievedAt"], source["asOf"])
             replay = self.send()
             self.assertEqual(replay.get_json(), first.get_json())
             membership = (
