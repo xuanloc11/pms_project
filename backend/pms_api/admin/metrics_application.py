@@ -38,6 +38,14 @@ def serialize(row):
 
 
 def handle_measurements():
+    if runtime().request.method == "GET" and runtime().request.args.get("evidence") == "ai-live-v1":
+        if runtime().state.user.global_role != "SUPER_ADMIN":
+            raise ApiError(403, "forbidden", "Chỉ quản trị viên cấp cao được tải kết quả.")
+        from pms_api.ai.acceptance import read_evidence
+
+        response = runtime().json_response(read_evidence())
+        response.headers["Content-Disposition"] = 'attachment; filename="loha-ai-live-v1.json"'
+        return response
     if runtime().request.method != "GET":
         data = validated(runtime().payload())
         normalized = {

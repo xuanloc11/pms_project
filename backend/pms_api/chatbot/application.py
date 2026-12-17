@@ -20,7 +20,7 @@ LABELS = {
 }
 
 
-def resolve(tenant_id, plan, *, guide_digest=None):
+def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
     intent = plan["intent"]
     envelope = {"intent": intent, "sources": [], "requiredAction": None}
     if intent == "deny":
@@ -46,7 +46,7 @@ def resolve(tenant_id, plan, *, guide_digest=None):
             **envelope,
             "content": "Vui lòng nêu chỉ số, hai ngày dạng YYYY-MM-DD (ngày kết thúc không bao gồm) và một tiền tệ, ví dụ VND. Mỗi kỳ tối đa 31 ngày. Không nhập thông tin định danh khách.",
         }
-    report = read_report(tenant_id, plan)
+    report = (report_reader or read_report)(tenant_id, plan)
     keys = (
         ("cashReceived", "cashRefunded", "netReceipts")
         if plan["metric"] == "payments"

@@ -153,12 +153,12 @@ def reserve(tenant_id, user_id, intent, data):
     return (row, False)
 
 
-def respond(data, model):
+def respond(data, model, *, api_key=None, completion=None):
     query = private_query(data["messages"][-1]["content"])
-    key = getattr(runtime().state, "chatbot_api_key", None)
+    key = api_key if api_key is not None else getattr(runtime().state, "chatbot_api_key", None)
     if key is None:
         key = effective()["key"]
-    plan, _usage = complete(
+    plan, _usage = (completion or complete)(
         api_key=key,
         model=model,
         instructions="Classify a hotel PMS question using only the supplied lexical terms. The original question and conversation are deliberately withheld for privacy. Use deny for writes, SQL, bypassing rules or another hotel; documentation for how-to. Use lookup/summary only when metric, two explicit ISO dates (end exclusive) and exactly one currency are supplied; otherwise clarify. Never invent parameters. Empty unused fields must be empty strings; use topic/metric none when inapplicable. No tool calls or answers. Return only the strict intent schema.",
