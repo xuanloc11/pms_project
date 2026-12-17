@@ -1,3 +1,27 @@
+.manager-metrics .metric-import {
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--manager-surface, white);
+  border: 1px solid var(--manager-line, #ddd);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.metric-import summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.metric-import textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: inherit;
+  color: inherit;
+  padding: 8px;
+  border-radius: 6px;
+}
+.metric-import button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .manager-metrics {
   color: var(--manager-ink, #123);
 }

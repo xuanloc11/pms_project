@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ResponsiveContainer,
@@ -20,8 +20,90 @@ import './AdminMetrics.css'
 const colors = { passed: '#18865e', failed: '#c43d45', partial: '#bf8b18', not_verified: '#8d9bad' }
 const units = { percent: '%', ms: 'ms', seconds: 's', score: '/100', count: '' }
 
+function MeasurementImport({ requestSystem, refresh, catalog }) {
+  const { t } = useI18n()
+  const [raw, setRaw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const saving = useRef(false)
+  let rows = []
+  try {
+    const parsed = JSON.parse(raw)
+    if (
+      Array.isArray(parsed) &&
+      parsed.length <= 22 &&
+      parsed.every(
+        (row) =>
+          catalog.some((m) => m.code === row?.metricCode && m.unit === row.unit) &&
+          typeof row.runId === 'string' &&
+          typeof row.evidence?.note === 'string' &&
+          ['passed', 'partial', 'failed', 'not_verified'].includes(row.status) &&
+          (row.value === null || Number.isFinite(row.value)),
+      )
+    )
+      rows = parsed
+  } catch {
+    // Show validation feedback only after the user starts entering JSON.
+  }
+  async function save() {
+    if (saving.current || !rows.length) return
+    saving.current = true
+    setBusy(true)
+    setNotice('')
+    let done = 0
+    try {
+      for (const row of rows) {
+        await requestSystem('/api/admin/metrics', { method: 'POST', body: row })
+        done++
+      }
+      setRaw('')
+      setNotice(t('metrics.saved') + ' ' + done)
+    } catch (e) {
+      setRaw(JSON.stringify(rows.slice(done)))
+      setNotice(t('metrics.saved') + ' ' + done + ' · ' + e.message)
+    } finally {
+      saving.current = false
+      setBusy(false)
+      if (done) refresh()
+    }
+  }
+  return (
+    <details className="metric-import">
+      <summary>{t('metrics.import')}</summary>
+      <p>{t('metrics.importHelp')}</p>
+      <textarea
+        aria-label={t('metrics.import')}
+        rows={4}
+        maxLength={150000}
+        spellCheck={false}
+        value={raw}
+        disabled={busy}
+        onChange={(e) => {
+          setRaw(e.target.value)
+          setNotice('')
+        }}
+      />
+      {raw.trim() && !rows.length && <p role="alert">{t('metrics.invalid')}</p>}
+      {rows.map((row, i) => (
+        <p key={i}>
+          <strong>
+            {row.metricCode} · {row.runId} · {t('metrics.' + row.status)} · {row.value ?? '—'}{' '}
+            {units[row.unit]}
+          </strong>
+          <br />
+          {row.evidence.note}
+        </p>
+      ))}
+      <button type="button" disabled={!rows.length || busy} onClick={save}>
+        {t('metrics.store')} ({rows.length})
+      </button>
+      <p role="status">{notice}</p>
+    </details>
+  )
+}
+
 export default function AdminMetrics() {
-  const { requestSystem } = usePms()
+  const { requestSystem, user } = usePms()
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const code = params.get('metric') || 'M04',
@@ -91,6 +173,13 @@ export default function AdminMetrics() {
         </button>
       </header>
       {error && <p role="alert">{error}</p>}
+      {user?.globalRole === 'SUPER_ADMIN' && current && (
+        <MeasurementImport
+          catalog={current.catalog}
+          requestSystem={requestSystem}
+          refresh={() => setVersion((v) => v + 1)}
+        />
+      )}
       <div className="manager-metric-filters">
         <label>
           {t('metrics.metric')}
