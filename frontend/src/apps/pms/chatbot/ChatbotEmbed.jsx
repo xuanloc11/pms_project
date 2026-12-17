@@ -3,7 +3,16 @@ import { Send, RotateCcw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { usePms } from '../data/usePms'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
-import { conversationInput } from './context'
+import { answerTimestamp, conversationInput, visibleAnswerContent } from './context'
+import {
+  providerQuestion,
+  workspaceAnswer,
+  workspaceClarification,
+  workspaceQuestionSuggestions,
+  workspaceReply,
+  workspaceSuggestions,
+  writeQuestion,
+} from './workspaceSearch.js'
 import {
   isQuickQuestion,
   formatSnapshotTime,
@@ -30,7 +39,10 @@ export function ChatConversation({
   const [pending, setPending] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
   const composer = useRef(null)
-  const suggestions = quickSuggestions(workspaceContext, workspaceScope, t)
+  const suggestions = [
+    ...quickSuggestions(workspaceContext, workspaceScope, t),
+    ...workspaceSuggestions(workspaceContext, workspaceScope, t),
+  ]
   const localReady = workspaceReady(workspaceContext, workspaceScope) && suggestions.length > 0
   const reportPrompts = reportSuggestions(workspaceContext, workspaceScope, t)
   const mounted = useRef(true),
@@ -70,7 +82,19 @@ export function ChatConversation({
         quiet: true,
       })
       if (mounted.current) {
-        setMessages((previous) => [...previous, result.reply])
+        const reply = { ...result.reply }
+        if (
+          reply.intent === 'clarify' ||
+          (reply.intent === 'documentation' && !reply.sources?.length)
+        ) {
+          reply.suggestedQuestions = workspaceQuestionSuggestions(
+            intent.payload.messages.at(-1).content,
+            workspaceContext,
+            workspaceScope,
+            t,
+          )
+        }
+        setMessages((previous) => [...previous, reply])
         setPending(null)
       }
     } catch (e) {
@@ -84,7 +108,14 @@ export function ChatConversation({
   function send(event) {
     event.preventDefault()
     if (inFlight.current || refreshing || pending || !text.trim()) return
-    const answer = quickAnswer(text, workspaceContext, workspaceScope, t)
+    const ready = workspaceReady(workspaceContext, workspaceScope)
+    const answer =
+      ready && writeQuestion(text)
+        ? workspaceReply(t('chatbot.readOnly'), workspaceContext)
+        : !providerQuestion(text) &&
+          (quickAnswer(text, workspaceContext, workspaceScope, t) ||
+            workspaceAnswer(text, workspaceContext, workspaceScope, t) ||
+            (ready && workspaceClarification(text, workspaceContext, workspaceScope, t)))
     if (answer) {
       setMessages((previous) => [
         ...previous,
@@ -95,12 +126,20 @@ export function ChatConversation({
       setError('')
       return
     }
-    if (isQuickQuestion(text, t)) {
+    if (!ready && (isQuickQuestion(text, t) || (workspaceContext && !providerQuestion(text)))) {
       setError(t('chatbot.workspaceStale'))
       return
     }
     if (!settings?.available) {
-      setError(t('chatbot.quickUnavailable'))
+      if (ready) {
+        setMessages((previous) => [
+          ...previous,
+          { role: 'user', content: text.trim(), origin: 'workspace' },
+          workspaceClarification(text, workspaceContext, workspaceScope, t),
+        ])
+        setText('')
+        setError('')
+      } else setError(t('chatbot.quickUnavailable'))
       return
     }
     const intent = { key: crypto.randomUUID(), payload: conversationInput(messages, text, locale) }
@@ -206,21 +245,41 @@ export function ChatConversation({
             )}
           </div>
         )}
-        {messages.map((message, index) => (
-          <article className={`pms-chat-message is-${message.role}`} key={index}>
-            <span>{message.role === 'user' ? t('chatbot.you') : t('chatbot.title')}</span>
-            <pre>{message.content}</pre>
-            {message.origin === 'workspace' && message.role === 'assistant' && (
-              <p className="pms-chat-source">
-                {t('chatbot.workspaceSource', {
-                  asOf: formatSnapshotTime(message.sources[0], locale),
-                  day: message.sources[0].businessDate,
-                  timezone: message.sources[0].timezone,
-                })}
-              </p>
-            )}
-          </article>
-        ))}
+        {messages.map((message, index) => {
+          const timestamp =
+            message.role === 'assistant' && answerTimestamp(message, workspaceContext?.timezone)
+          return (
+            <article className={`pms-chat-message is-${message.role}`} key={index}>
+              <span>{message.role === 'user' ? t('chatbot.you') : t('chatbot.title')}</span>
+              <pre>{visibleAnswerContent(message)}</pre>
+              {timestamp && (
+                <p className="pms-chat-source">
+                  {t('chatbot.workspaceSource', {
+                    asOf: formatSnapshotTime(timestamp, locale),
+                  })}
+                </p>
+              )}
+              {message.suggestedQuestions?.length > 0 && (
+                <div
+                  className="pms-chat-rephrases"
+                  role="group"
+                  aria-label={t('chatbot.rephraseQuestions')}
+                >
+                  {message.suggestedQuestions.map((question) => (
+                    <button
+                      type="button"
+                      key={question}
+                      disabled={busy || Boolean(pending)}
+                      onClick={() => choose(question)}
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          )
+        })}
         {busy && (
           <p className="pms-chat-status" role="status">
             {t('chatbot.thinking')}
@@ -282,7 +341,7 @@ export function ChatConversation({
             refreshing ||
             Boolean(pending) ||
             !text.trim() ||
-            (!settings?.available && !quickAnswer(text, workspaceContext, workspaceScope, t))
+            (!settings?.available && !localReady)
           }
         >
           <Send size={16} aria-hidden="true" />
@@ -343,7 +402,7 @@ export default function ChatbotEmbed() {
     )
   return (
     <ChatConversation
-      key={`${target}:${user?.id}:${role}:${authGeneration}`}
+      key={`${target}:${user?.id}:${role}:${authGeneration}:${chatbotWorkspace?.accessVersion || ''}`}
       request={requestTenant}
       workspaceContext={chatbotWorkspace}
       workspaceScope={{

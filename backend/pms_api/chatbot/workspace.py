@@ -1,9 +1,13 @@
 """Project an already-authorized workspace into counts, without additional IO."""
 
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from pms_api.security import ROLE_ACTIONS
+
+from .workspace_records import workspace_records
 
 
 def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
@@ -14,8 +18,8 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
     today, tomorrow = day.isoformat(), (day + timedelta(days=1)).isoformat()
     features = snapshot.get("features", {})
 
-    def allowed(action, feature):
-        return bool(features.get(feature)) and (
+    def allowed(action, feature=None):
+        return (feature is None or bool(features.get(feature))) and (
             role == "HOTEL_OWNER" or action in ROLE_ACTIONS.get(role, set())
         )
 
@@ -65,21 +69,29 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
                 ):
                     occupied.add(str(stay["room"]))
         blocked = snapshot.get("roomBlocks", [])
-        metrics["roomsBookableTonight"] = sum(
-            str(room["id"]) not in occupied
-            and room.get("condition") != "maintenance"
-            and not any(
-                (
-                    str(block.get("room")) == str(room["id"])
-                    or (room.get("uuid") and block.get("roomId") == room["uuid"])
-                )
-                and block.get("start", "9999") < tomorrow
-                and block.get("end", "0000") > today
-                for block in blocked
-            )
+        bookable = [
+            str(room["id"])
             for room in rooms
-        )
+            if (
+                str(room["id"]) not in occupied
+                and room.get("condition") != "maintenance"
+                and not any(
+                    (
+                        str(block.get("room")) == str(room["id"])
+                        or (room.get("uuid") and block.get("roomId") == room["uuid"])
+                    )
+                    and block.get("start", "9999") < tomorrow
+                    and block.get("end", "0000") > today
+                    for block in blocked
+                )
+            )
+        ]
+        metrics["roomsBookableTonight"] = len(bookable)
     currency = settings.get("currency", "VND")
+    sections = workspace_records(snapshot, allowed)
+    if room_access and booking_access:
+        for room in sections.get("rooms", []):
+            room["bookableTonight"] = room["room"] in bookable
     return {
         "version": 1,
         "tenantId": tenant_id,
@@ -91,6 +103,10 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
         "timezone": timezone,
         "source": f"/api/tenants/{tenant_id}/workspace",
         "metrics": metrics,
+        "sections": sections,
+        "accessVersion": hashlib.sha256(
+            json.dumps({"role": role, "features": features}, sort_keys=True).encode()
+        ).hexdigest(),
         "reportPeriod": {
             "start": (day - timedelta(days=7)).isoformat(),
             "end": today,

@@ -117,3 +117,44 @@ class ChatbotWorkspaceTests(unittest.TestCase):
         original = copy.deepcopy(snapshot)
         self.project(snapshot)
         self.assertEqual(snapshot, original)
+
+    def test_extended_records_use_only_authorized_fields_without_guest_identity_or_secrets(self):
+        snapshot = self.snapshot()
+        snapshot["features"].update(CASHBOOK=True, ARI_MANAGEMENT=True, INVENTORY_WAREHOUSE=True)
+        snapshot["masters"] = {
+            "roomTypes": [{"id": "type-a", "name": "Deluxe", "price": "100.0000", "capacity": 2}],
+            "services": [{"name": "Breakfast", "price": "20.0000", "apiKey": "PRIVATE_KEY"}],
+            "funds": [{"name": "Cash", "currency": "VND", "accountNumber": "PRIVATE_BANK"}],
+        }
+        snapshot["stockBalances"] = [{"item": "Coffee", "quantity": "0.0000", "unit": "cup"}]
+        snapshot["subscription"] = {"planName": "Pro", "status": "active", "apiKey": "PRIVATE_KEY"}
+        snapshot["users"] = [{"name": "Operator", "role": "FRONT_DESK", "password": "PRIVATE_KEY"}]
+        snapshot["bookings"][0].update(total="100.0000", currency="VND", notes="PRIVATE_NOTE")
+        sections = self.project(snapshot)["sections"]
+        self.assertEqual(sections["services"][0]["price"], "20.0000")
+        self.assertEqual(sections["roomTypes"][0]["basePrice"], "100.0000")
+        self.assertEqual(sections["stock"][0]["quantity"], "0.0000")
+        self.assertEqual(sections["subscription"][0]["planName"], "Pro")
+        self.assertNotIn("PRIVATE", json.dumps(sections))
+        restricted = self.project(snapshot, role="HOUSEKEEPING")["sections"]
+        for name in (
+            "reservations",
+            "services",
+            "funds",
+            "stock",
+            "rates",
+            "subscription",
+            "users",
+        ):
+            self.assertNotIn(name, restricted)
+        self.assertNotIn("basePrice", restricted["roomTypes"][0])
+
+    def test_access_version_changes_on_feature_revocation_but_not_normal_data_refresh(self):
+        snapshot = self.snapshot()
+        before = self.project(snapshot)["accessVersion"]
+        snapshot["rooms"][0]["condition"] = "dirty"
+        self.assertEqual(self.project(snapshot)["accessVersion"], before)
+        snapshot["features"]["ROOM_DIAGRAM"] = False
+        after = self.project(snapshot)
+        self.assertNotEqual(after["accessVersion"], before)
+        self.assertNotIn("rooms", after["sections"])
