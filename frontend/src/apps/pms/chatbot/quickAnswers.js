@@ -31,6 +31,34 @@ const aliases = {
   departuresToday: ['hom nay co bao nhieu booking den ngay tra phong'],
 }
 
+function countMetric(text) {
+  const question = normalize(text)
+  if (!/bao nhieu|tong so|so luong|co may|how many|多少/.test(question)) return null
+  const words = new Set(
+    'khach san cua toi cho biet hien tai dang co bao nhieu tong so luong may phong ban sach can kiem tra bao tri trong toi nay the dat booking du kien nhan tra hom luu tru o how many rooms are dirty clean inspection maintenance available in house'.split(
+      ' ',
+    ),
+  )
+  if (!question.split(' ').every((word) => words.has(word))) return null
+  if (/tang|khu |phong\s+\d+|room\s+\d+|floor|ngay mai|\d{4}-\d{2}-\d{2}/.test(question))
+    return null
+  if (/loai phong|hang phong|dich vu|(?:so|nhieu|may) khach\b|room types|services/.test(question))
+    return null
+  if (/booking|dat phong|luu tru/.test(question)) {
+    if (/nhan phong|khach den/.test(question)) return 'arrivalsToday'
+    if (/tra phong|khach di/.test(question)) return 'departuresToday'
+    if (/dang o|dang luu tru|in house/.test(question)) return 'bookingsInHouse'
+    return null
+  }
+  if (!/phong|room/.test(question)) return null
+  if (/bao tri|maintenance/.test(question)) return 'roomsMaintenance'
+  if (/kiem tra|inspection/.test(question)) return 'roomsInspection'
+  if (/\bban\b|dirty/.test(question)) return 'roomsDirty'
+  if (/\bsach\b|clean/.test(question.replace(/danh sach/g, ''))) return 'roomsClean'
+  if (/trong|co the dat|available/.test(question)) return 'roomsBookableTonight'
+  return 'roomsTotal'
+}
+
 export function workspaceReady(context, scope, now = Date.now()) {
   if (!context || context.version !== 1 || !scope || scope.blocked) return false
   const asOf = Date.parse(context.asOf),
@@ -58,7 +86,10 @@ export function quickSuggestions(context, scope, t, now = Date.now()) {
 export function quickAnswer(text, context, scope, t, now = Date.now()) {
   const question = normalize(text)
   const match = quickSuggestions(context, scope, t, now).find(
-    ({ key, text: prompt }) => question === normalize(prompt) || aliases[key]?.includes(question),
+    ({ key, text: prompt }) =>
+      question === normalize(prompt) ||
+      aliases[key]?.includes(question) ||
+      key === countMetric(text),
   )
   if (!match) return null
   const count = context.metrics[match.key]
@@ -79,8 +110,12 @@ export function quickAnswer(text, context, scope, t, now = Date.now()) {
 
 export function isQuickQuestion(text, t) {
   const question = normalize(text)
-  return metrics.some(
-    (key) => question === normalize(t(`chatbot.prompt.${key}`)) || aliases[key]?.includes(question),
+  return (
+    Boolean(countMetric(text)) ||
+    metrics.some(
+      (key) =>
+        question === normalize(t(`chatbot.prompt.${key}`)) || aliases[key]?.includes(question),
+    )
   )
 }
 

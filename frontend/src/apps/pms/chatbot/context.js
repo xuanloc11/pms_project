@@ -12,3 +12,20 @@ export function conversationInput(messages, text, locale = 'vi') {
 export function embedPath(tenantId) {
   return '/id/chatbot/embed?' + new URLSearchParams({ tenant: tenantId })
 }
+
+export function visibleAnswerContent(message) {
+  if (message.role !== 'assistant') return message.content
+  // Old cached replies can still carry a source line in their text body.
+  return message.content
+    .split('\n')
+    .filter((line) => !/^\s*(?:Nguồn|Source|来源)\s*[:：]/iu.test(line))
+    .join('\n')
+    .trim()
+}
+
+export function answerTimestamp(message, timezone) {
+  const source = message.sources?.find((item) => item.asOf)
+  const asOf = source?.asOf || message.retrievedAt
+  if (!asOf || !Number.isFinite(Date.parse(asOf))) return null
+  return { asOf, timezone: source?.timezone || message.timezone || timezone }
+}
