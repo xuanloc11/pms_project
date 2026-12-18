@@ -279,7 +279,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
         )
     )
     selected = [room for room in rooms if room.number in preview["rooms"]]
-    cancel_reservation_tasks(row, rooms, "stay_changed")
+    cancel_reservation_tasks(row, rooms, "stay_changed", session=db.session)
     for room in rooms:
         if room.number in preview["previousRooms"] and (
             room.number not in preview["rooms"] or preview["checkoutNow"]

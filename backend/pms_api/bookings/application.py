@@ -479,7 +479,7 @@ def room_numbers(data, current=None):
     return sorted(numbers)
 
 
-def lock_rooms(tenant_id, numbers):
+def lock_rooms(tenant_id, numbers, *, check_in_for=None):
     rooms = (
         db.session.execute(
             select(PhysicalRoom)
@@ -492,6 +492,8 @@ def lock_rooms(tenant_id, numbers):
     )
     if len(rooms) != len(numbers):
         raise ApiError(404, "not_found", "Một phòng không thuộc khách sạn này.")
+    if check_in_for is not None:
+        check_current_occupancy(tenant_id, rooms, check_in_for)
     return rooms
 
 
@@ -859,6 +861,7 @@ def handle_edit_reservation(tenant_id, reservation_id):
             row,
             locked_rooms,
             "stay_changed",
+            session=db.session,
             revised_stay=({room.id for room in rooms}, start, end),
         )
         quote = quote_stay(
@@ -975,7 +978,11 @@ def handle_change_status(tenant_id, reservation_id):
             409, "invalid_transition", "Trạng thái đặt phòng không cho phép thao tác này."
         )
     linked = rows_for(ReservationRoom, tenant_id, row.id)
-    rooms = lock_rooms(tenant_id, sorted((room.room_number for room in linked)))
+    rooms = lock_rooms(
+        tenant_id,
+        sorted(room.room_number for room in linked),
+        check_in_for=row.id if status == "IN_HOUSE" else None,
+    )
     if status in {"IN_HOUSE", "NO_SHOW"}:
         today = datetime.now(
             ZoneInfo(runtime().state.tenant.settings.get("timezone", "Asia/Ho_Chi_Minh"))
@@ -991,7 +998,6 @@ def handle_change_status(tenant_id, reservation_id):
             raise ApiError(
                 409, "room_not_ready", "Tất cả phòng phải sạch và đang hoạt động để nhận phòng."
             )
-        check_current_occupancy(tenant_id, rooms, row.id)
         row.checked_in_at = utcnow()
         for room in rooms:
             invalidate_room_tasks(room, "checkin")
@@ -1017,10 +1023,10 @@ def handle_change_status(tenant_id, reservation_id):
                 )
         elif status == "NO_SHOW":
             row.no_show_at = utcnow()
-            cancel_reservation_tasks(row, rooms, "no_show")
+            cancel_reservation_tasks(row, rooms, "no_show", session=db.session)
         else:
             row.cancelled_at = utcnow()
-            cancel_reservation_tasks(row, rooms, "cancelled")
+            cancel_reservation_tasks(row, rooms, "cancelled", session=db.session)
         lock_inventory(
             tenant_id, sorted({room.room_type_id for room in linked}), row.check_in, row.check_out
         )

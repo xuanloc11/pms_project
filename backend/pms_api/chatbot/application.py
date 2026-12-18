@@ -65,9 +65,9 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
             "content": "Nguồn báo cáo chưa đủ dữ liệu để kết luận.",
             "requiredAction": "reports.view",
         }
-    if (
-        plan["metric"] == "occupancy"
-        and values.get("reservedOccupancyPercent") in (None, "unknown")
+    if plan["metric"] == "occupancy" and values.get("reservedOccupancyPercent") in (
+        None,
+        "unknown",
     ):
         return {
             **envelope,
