@@ -107,9 +107,11 @@ def validate_document(document):
     if (
         not isinstance(brand, dict)
         or not {"name", "theme"} <= set(brand)
-        or set(brand) - {"name", "theme", "logoUrl", "accentColor"}
+        or set(brand) - {"name", "theme", "logoUrl", "accentColor", "font"}
     ):
         invalid("Cấu trúc thương hiệu không hợp lệ.")
+    if brand.get("font", "system") not in ("system", "classic", "modern"):
+        invalid("Phông chữ không được hỗ trợ.")
     accent = brand.get("accentColor", "")
     if not isinstance(accent, str) or accent and not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
         invalid("Màu chủ đạo cần là mã hex 6 chữ số.")
@@ -136,7 +138,12 @@ def validate_document(document):
     hero_count = 0
     result["sections"] = []
     for item in sections:
-        fields(item, ("id", "type", "heading", "body", "imageUrl", "imageAlt", "visible"), "khối")
+        keys = ("id", "type", "heading", "body", "imageUrl", "imageAlt", "visible")
+        if isinstance(item, dict) and "layout" in item:
+            keys += ("layout",)
+            if item["layout"] not in ("right", "left", "background", "wide"):
+                invalid("Bố cục khối không được hỗ trợ.")
+        fields(item, keys, "khối")
         section_id = text(item["id"], 60, "Mã khối")
         if not SLUG.fullmatch(section_id) or section_id in ids:
             invalid("Mã khối phải hợp lệ và không được trùng.")
@@ -148,6 +155,7 @@ def validate_document(document):
         result["sections"].append(
             {
                 "id": section_id,
+                **({"layout": item["layout"]} if "layout" in item else {}),
                 "type": item["type"],
                 "visible": item["visible"],
                 "heading": text(item["heading"], 160, "Tiêu đề khối"),

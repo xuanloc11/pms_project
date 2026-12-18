@@ -229,3 +229,139 @@ test('switching tenant discards pending view results from the previous hotel', a
     assert.doesNotMatch(container.textContent, /Private Hotel A content/)
   })
 })
+
+test('editing the hotel page updates navigation and saves inline changes in display order', async () => {
+  await withBuilder(async ({ container, render, settle, click }) => {
+    const { act } = await import('react')
+    const draft = documentFixture()
+    draft.sections.push({
+      ...draft.sections[0],
+      type: 'contact',
+      heading: 'Liên hệ',
+      id: 'contact-main',
+    })
+    draft.sections[0].imageUrl =
+      '/api/tenants/hotel-a/marketing/assets/12345678-1234-1234-1234-123456789012'
+    draft.sections[0].imageAlt = 'Bể bơi'
+    let saved
+    const page = { name: 'Hotel', version: 1, workingRevisionId: 'draft', document: draft }
+    const marketingRequest = async (path, options) => {
+      if (path.endsWith('/templates')) return { templates: [], aiAvailable: false }
+      if (path.endsWith('/preview'))
+        return { html: '<section id="hero-main"><img src="data:image/jpeg;base64,AA=="></section>' }
+      if (path.endsWith('/revisions')) {
+        saved = options.body.document
+        return { ...page, document: saved, revisionNumber: 2 }
+      }
+      return page
+    }
+    await render({ marketingRequest, tenantId: 'hotel-a', authGeneration: 1 })
+    await settle()
+    const find = (selector) => container.querySelector(selector)
+    const edit = async (field, value) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(
+          field,
+          value,
+        )
+        field.dispatchEvent(
+          new window.Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }),
+        )
+      })
+    }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 420))
+    })
+    assert.equal(find('.hotel-photo img')?.alt, 'Bể bơi')
+    await edit(find('.hotel-insert select'), 'rooms')
+    await edit(find('.hotel-section:nth-of-type(2) .hotel-heading textarea'), 'Phòng hướng biển')
+    await edit(find('.hotel-section:nth-of-type(2) .hotel-body textarea'), 'Có ban công')
+    await edit(find('.hotel-brand textarea'), 'Khách sạn A')
+    await edit(find('.hotel-cta textarea'), 'Đặt ngay')
+    assert.equal(find('.hotel-header nav button').textContent, 'Phòng hướng biển')
+    assert.equal(find('.hotel-footer').textContent, 'Khách sạn A')
+    assert.equal(find('.hotel-section:last-of-type .hotel-cta textarea').value, 'Đặt ngay')
+    await click(find('[aria-label="Ẩn Hạng phòng"]'))
+    assert.equal(find('.hotel-header nav button').textContent, 'Liên hệ')
+    await click(find('[aria-label="Hiện Hạng phòng"]'))
+    await click(
+      [...container.querySelectorAll('button')].find((node) => node.textContent === 'Lưu nháp'),
+    )
+    assert.deepEqual(
+      saved.sections.map((item) => item.type),
+      ['hero', 'rooms', 'contact'],
+    )
+    assert.equal(saved.sections[1].body, 'Có ban công')
+    assert.equal(saved.cta.label, 'Đặt ngay')
+    assert.equal(saved.brand.name, 'Khách sạn A')
+  })
+})
+
+test('autosave keeps typing during an in-flight revision and undo survives saving', async () => {
+  await withBuilder(async ({ container, render, settle, click }) => {
+    const { act } = await import('react')
+    const writes = []
+    let finish
+    const page = {
+      name: 'Hotel A',
+      version: 1,
+      revisionNumber: 1,
+      workingRevisionId: 'r1',
+      document: documentFixture(),
+    }
+    const marketingRequest = async (path, options) => {
+      if (path.endsWith('/templates')) return { templates: [], aiAvailable: false }
+      if (path.endsWith('/preview')) return { html: '<h1>Hotel</h1>' }
+      if (path.endsWith('/revisions')) {
+        writes.push(options.body)
+        if (writes.length === 1)
+          await new Promise((resolve) => {
+            finish = resolve
+          })
+        return {
+          ...page,
+          document: options.body.document,
+          version: writes.length + 1,
+          revisionNumber: writes.length + 1,
+          workingRevisionId: 'r' + (writes.length + 1),
+        }
+      }
+      return page
+    }
+    await render({ marketingRequest, tenantId: 'hotel-a', authGeneration: 1 })
+    await settle()
+    const field = container.querySelector('.hotel-heading textarea')
+    const type = (value) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+          field,
+          value,
+        )
+        field.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    const idle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2150))
+      })
+    await type('An Nhiên')
+    await idle()
+    assert.equal(writes.length, 1)
+    assert.equal(field.disabled, false)
+    await type('An Nhiên Resort')
+    await act(async () => finish())
+    assert.equal(field.value, 'An Nhiên Resort')
+    await idle()
+    assert.equal(writes.length, 2)
+    assert.equal(writes[1].baseRevisionId, 'r2')
+    assert.equal(writes[1].expectedVersion, 2)
+    assert.equal(writes[1].document.sections[0].heading, 'An Nhiên Resort')
+    const button = (label) =>
+      Array.from(container.querySelectorAll('.mk-device-buttons button')).find(
+        (el) => el.textContent.trim() === label,
+      )
+    await click(button('Hoàn tác'))
+    assert.equal(field.value, 'An Nhiên')
+    await click(button('Làm lại'))
+    assert.equal(field.value, 'An Nhiên Resort')
+  })
+})

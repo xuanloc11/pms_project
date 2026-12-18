@@ -475,6 +475,28 @@ class MarketingTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(db.session.query(MarketingRevision).count(), 2)
 
+    def test_editor_presets_are_validated_and_rendered_in_the_snapshot(self):
+        document = initial_document("Hotel A")
+        document["brand"]["font"] = "classic"
+        hero = document["sections"][0]
+        hero["imageUrl"] = "https://example.com/hotel.jpg"
+        hashes = set()
+        for layout in ("right", "left", "wide", "background"):
+            hero["layout"] = layout
+            html, digest = render_page(document, "https://example.com")
+            self.assertIn("font-classic", html)
+            self.assertIn(f'class="section layout-{layout} hero"', html)
+            self.assertEqual(html.count('src="https://example.com/hotel.jpg"'), 1)
+            self.assertEqual('class="backdrop"' in html, layout == "background")
+            hashes.add(digest)
+        self.assertEqual(len(hashes), 4)
+        for obj, field in ((hero, "layout"), (document["brand"], "font")):
+            previous = obj[field]
+            obj[field] = '"><script>'
+            with self.assertRaises(ApiError):
+                validate_document(document)
+            obj[field] = previous
+
     def test_rendering_escapes_untrusted_text_and_rejects_script_urls(self):
         document = initial_document("Hotel A")
         document["sections"][0]["heading"] = '<script>alert("x")</script>'
@@ -666,6 +688,8 @@ class MarketingTests(unittest.TestCase):
         original = initial_document("Confirmed Hotel")
         original["cta"]["url"] = "tel:+84901234567"
         generated = copy.deepcopy(original)
+        original["brand"]["font"] = "modern"
+        original["sections"][0]["layout"] = "left"
         generated["brand"]["name"] = "Changed Hotel"
         generated["locale"] = "en"
         generated["cta"]["url"] = "https://changed.example"
@@ -704,6 +728,7 @@ class MarketingTests(unittest.TestCase):
         self.assertEqual(document["brand"], original["brand"])
         self.assertEqual(document["locale"], "vi")
         self.assertEqual(document["sections"][0]["imageUrl"], "")
+        self.assertEqual(document["sections"][0]["layout"], "left")
         self.assertEqual(usage["total_tokens"], 50)
 
 

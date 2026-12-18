@@ -1,3 +1,4 @@
+import useDraftHistory from './useDraftHistory'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDraftGuard } from '../../../shared/drafts/DraftGuardProvider'
 import { createMarketingApi, errorText } from './api'
@@ -5,9 +6,13 @@ import { createMarketingApi, errorText } from './api'
 export default function useMarketingPage(request, pageId) {
   const api = useMemo(() => createMarketingApi(request), [request])
   const [page, setPage] = useState(null)
-  const [document, setDocument] = useState(null)
+  const history = useDraftHistory()
+  const { document, setDocument, loadDraft, syncDraft } = history
+  const [saving, setSaving] = useState(false)
+  const [saveFailure, setSaveFailure] = useState(null)
   const [library, setLibrary] = useState({ templates: [], aiAvailable: false })
   const [html, setHtml] = useState('')
+  const [images, setImages] = useState(new Map())
   const [previewError, setPreviewError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -43,7 +48,8 @@ export default function useMarketingPage(request, pageId) {
         ])
         if (alive.current && version === operationVersion.current) {
           setPage(next)
-          setDocument(next.document)
+          loadDraft(next.document)
+          setSaveFailure(null)
           setLibrary(templates)
           setArtifact(null)
           setStage('edit')
@@ -56,7 +62,7 @@ export default function useMarketingPage(request, pageId) {
           setError(errorText(e))
       }
     },
-    [request, base],
+    [request, base, loadDraft],
   )
   useEffect(() => {
     alive.current = true
@@ -83,6 +89,7 @@ export default function useMarketingPage(request, pageId) {
         .then((result) => {
           if (alive.current && !controller.signal.aborted) {
             setHtml(result.html)
+            setImages(previewImages(result.html, document))
             setPreviewError('')
           }
         })
@@ -144,6 +151,34 @@ export default function useMarketingPage(request, pageId) {
     return () => clearTimeout(timer)
   }, [job?.id, job?.status])
 
+  // Autosave never replaces the live draft. A newer edit or undo during
+  // the request is saved against the returned version on the next idle pass.
+  useEffect(() => {
+    if (stage !== 'edit' || busy || saving || !dirty || saveFailure?.draft === document) return
+    const timer = setTimeout(async () => {
+      if (pending.current) return
+      pending.current = true
+      const version = operationVersion.current
+      setSaving(true)
+      try {
+        const next = await postRevision(request, base, page, document)
+        if (!alive.current || version !== operationVersion.current) return
+        // Keep the exact input snapshot as the comparison point (the server trims whitespace).
+        setPage({ ...next, document })
+        setArtifact(null)
+        setSaveFailure(null)
+        setNotice('')
+      } catch (e) {
+        if (alive.current && version === operationVersion.current)
+          setSaveFailure({ draft: document, message: errorText(e) })
+      } finally {
+        pending.current = false
+        if (alive.current) setSaving(false)
+      }
+    }, 2000)
+    return () => clearTimeout(timer)
+  }, [stage, busy, saving, dirty, document, page, base, request, saveFailure])
+
   async function run(action) {
     if (pending.current) return
     pending.current = true
@@ -163,19 +198,13 @@ export default function useMarketingPage(request, pageId) {
   function accept(next) {
     if (!alive.current) return
     setPage(next)
-    setDocument(next.document)
+    syncDraft(next.document)
+    setSaveFailure(null)
     dirtyRef.current = false
   }
   async function saveIfDirty() {
     if (!dirtyRef.current) return page
-    const next = await request(base + '/revisions', {
-      method: 'POST',
-      body: {
-        expectedVersion: page.version,
-        baseRevisionId: page.workingRevisionId,
-        document,
-      },
-    })
+    const next = await postRevision(request, base, page, document)
     accept(next)
     setArtifact(null)
     return next
@@ -290,8 +319,9 @@ export default function useMarketingPage(request, pageId) {
       const next = await api.mutation(`/generation-jobs/${encodeURIComponent(job.id)}/apply`, {
         expectedVersion: page.version,
       })
-      accept(next)
       if (alive.current) {
+        setDocument(next.document)
+        setPage(next)
         setJob(null)
         setNotice('Đã áp dụng đề xuất vào bản nháp. Cần xem trước và duyệt lại.')
       }
@@ -329,9 +359,11 @@ export default function useMarketingPage(request, pageId) {
     })
   return {
     page,
-    document,
-    setDocument,
+    ...history,
+    saving,
+    saveError: dirty && saveFailure?.draft === document ? saveFailure.message : null,
     library,
+    images,
     html: stage === 'review' ? artifact?.html || '' : html,
     previewError: stage === 'review' ? '' : previewError,
     error,
@@ -358,4 +390,29 @@ export default function useMarketingPage(request, pageId) {
     setStage,
     reload: () => requestLeave(() => load()),
   }
+}
+
+// Read only embedded hotel assets from the inert preview. Keep the source URL
+// as the key so a pending preview never paints an old photo on a new block.
+export function previewImages(html, draft) {
+  const images = new Map()
+  const template = document.createElement('template')
+  template.innerHTML = html
+  function collect(url, img) {
+    const src = img?.getAttribute('src')
+    if (url && src?.startsWith('data:image/jpeg;base64,')) images.set(url, src)
+  }
+  collect(draft.brand.logoUrl, template.content.querySelector('.brand-logo'))
+  for (const item of draft.sections) {
+    if (item.visible && item.imageUrl)
+      collect(item.imageUrl, template.content.getElementById(item.id)?.querySelector('img'))
+  }
+  return images
+}
+
+function postRevision(request, base, page, document) {
+  return request(base + '/revisions', {
+    method: 'POST',
+    body: { expectedVersion: page.version, baseRevisionId: page.workingRevisionId, document },
+  })
 }

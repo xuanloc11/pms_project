@@ -185,6 +185,12 @@ def generate(snapshot, *, api_key=None, completion=None):
             else:
                 # Alt text is public business copy too; keep its approved description.
                 section["imageAlt"] = original_images[section["imageUrl"]]
+        # Visual choices belong to the editor, including after a section rewrite.
+        layouts = {s["id"]: s["layout"] for s in original["sections"] if "layout" in s}
+        for section in document["sections"]:
+            section.pop("layout", None)
+            if section["id"] in layouts:
+                section["layout"] = layouts[section["id"]]
         target = snapshot.get("sectionId")
         if target:
             changed = next((s for s in document["sections"] if s["id"] == target), None)
