@@ -1388,7 +1388,7 @@
   "chatbot.placeholder": "Nhập câu hỏi…",
   "chatbot.send": "Gửi",
   "chatbot.tenantDenied": "Bạn không có quyền mở trò chuyện trong khách sạn này.",
-  "chatbot.timeout": "Trợ lý quá thời gian 30 giây. Bạn có thể mở báo cáo thông thường hoặc kiểm tra lại cùng yêu cầu.",
+  "chatbot.timeout": "Trợ lý chưa phản hồi sau 30 giây. Bạn có thể kiểm tra lại cùng yêu cầu.",
   "chatbot.openReports": "Mở báo cáo thông thường",
   "chatbot.settingsTitle": "Trợ lý AI",
   "chatbot.settingsSaved": "Đã lưu cài đặt chatbot.",

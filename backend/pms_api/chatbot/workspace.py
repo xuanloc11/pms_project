@@ -14,7 +14,11 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
     now = now or datetime.now(UTC)
     settings = snapshot.get("settings", {})
     timezone = settings.get("timezone", "Asia/Ho_Chi_Minh")
-    day = now.astimezone(ZoneInfo(timezone)).date()
+    zone = ZoneInfo(timezone)
+    day = now.astimezone(zone).date()
+    # Counts and report prompts for "today" must not cross a hotel business date.
+    midnight = datetime.combine(day + timedelta(days=1), datetime.min.time(), zone)
+    expires_at = min(now + timedelta(minutes=5), midnight.astimezone(UTC))
     today, tomorrow = day.isoformat(), (day + timedelta(days=1)).isoformat()
     features = snapshot.get("features", {})
 
@@ -98,7 +102,7 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
         "actorId": actor_id,
         "role": role,
         "asOf": now.isoformat(),
-        "expiresAt": (now + timedelta(minutes=5)).isoformat(),
+        "expiresAt": expires_at.isoformat(),
         "businessDate": today,
         "timezone": timezone,
         "source": f"/api/tenants/{tenant_id}/workspace",

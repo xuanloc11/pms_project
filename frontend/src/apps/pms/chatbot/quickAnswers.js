@@ -51,11 +51,18 @@ function countMetric(text) {
     return null
   }
   if (!/phong|room/.test(question)) return null
+  // Combining availability with a room condition needs individual records.
+  const availability = /trong|co the dat|available/.test(question)
+  if (
+    availability &&
+    /bao tri|maintenance|kiem tra|inspection|\bban\b|dirty|\bsach\b|clean/.test(question)
+  )
+    return null
   if (/bao tri|maintenance/.test(question)) return 'roomsMaintenance'
   if (/kiem tra|inspection/.test(question)) return 'roomsInspection'
   if (/\bban\b|dirty/.test(question)) return 'roomsDirty'
   if (/\bsach\b|clean/.test(question.replace(/danh sach/g, ''))) return 'roomsClean'
-  if (/trong|co the dat|available/.test(question)) return 'roomsBookableTonight'
+  if (availability) return 'roomsBookableTonight'
   return 'roomsTotal'
 }
 

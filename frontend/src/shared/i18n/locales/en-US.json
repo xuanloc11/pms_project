@@ -1388,7 +1388,7 @@
   "chatbot.placeholder": "Type a question…",
   "chatbot.send": "Send",
   "chatbot.tenantDenied": "You do not have access to chat in this hotel.",
-  "chatbot.timeout": "The assistant timed out after 30 seconds. Open the regular report or check the same request again.",
+  "chatbot.timeout": "No reply after 30 seconds. You can check the same request again.",
   "chatbot.openReports": "Open regular reports",
   "chatbot.settingsTitle": "AI Assistant",
   "chatbot.settingsSaved": "Chatbot settings saved.",

@@ -1388,7 +1388,7 @@
   "chatbot.placeholder": "输入问题…",
   "chatbot.send": "发送",
   "chatbot.tenantDenied": "您无权在此酒店中使用聊天功能。",
-  "chatbot.timeout": "助手请求已超过30秒。请打开常规报表或再次检查同一请求。",
+  "chatbot.timeout": "助手超过 30 秒未响应。您可以再次检查同一请求。",
   "chatbot.openReports": "打开常规报表",
   "chatbot.settingsTitle": "AI 助手",
   "chatbot.settingsSaved": "聊天设置已保存。",
