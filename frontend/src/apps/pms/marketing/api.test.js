@@ -37,6 +37,17 @@ test('different mutation payloads do not reuse the same intent', async () => {
   assert.notEqual(keys[0], keys[1])
 })
 
+test('dragging across several blocks preserves the order of the other blocks', () => {
+  const sections = ['hero', 'about', 'rooms', 'offers', 'contact'].map((id) => ({ id }))
+  const moved = moveSection({ sections }, 4, -3)
+  assert.deepEqual(
+    moved.sections.map(({ id }) => id),
+    ['hero', 'contact', 'about', 'rooms', 'offers'],
+  )
+  assert.deepEqual(moveSection(moved, 1, 3).sections, sections)
+  assert.equal(moveSection(moved, 3, -3), moved)
+})
+
 test('hero cannot be moved and keyboard moves retain section contents', () => {
   const document = { sections: [{ id: 'hero' }, { id: 'about' }, { id: 'contact' }] }
   assert.equal(moveSection(document, 0, 1), document)

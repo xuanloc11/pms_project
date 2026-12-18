@@ -36,9 +36,16 @@ export function newSection(type) {
 export function moveSection(document, index, direction) {
   const next = index + direction
   // Hero remains the first visible section; the backend also validates this invariant.
-  if (index <= 0 || next <= 0 || next >= document.sections.length) return document
+  if (
+    index <= 0 ||
+    index >= document.sections.length ||
+    next <= 0 ||
+    next >= document.sections.length
+  )
+    return document
   const sections = [...document.sections]
-  ;[sections[index], sections[next]] = [sections[next], sections[index]]
+  const [item] = sections.splice(index, 1)
+  sections.splice(next, 0, item)
   return { ...document, sections }
 }
 
