@@ -495,6 +495,25 @@ def lock_rooms(tenant_id, numbers):
     return rooms
 
 
+def check_current_occupancy(tenant_id, rooms, reservation_id):
+    """With room locks held, check actual occupants even past scheduled checkout."""
+    occupied = (
+        select(ReservationRoom.id)
+        .join(Reservation, Reservation.id == ReservationRoom.reservation_id)
+        .where(
+            ReservationRoom.tenant_id == tenant_id,
+            Reservation.tenant_id == tenant_id,
+            ReservationRoom.room_id.in_([room.id for room in rooms]),
+            ReservationRoom.active.is_(True),
+            Reservation.id != reservation_id,
+            Reservation.status == "IN_HOUSE",
+        )
+        .limit(1)
+    )
+    if db.session.scalar(occupied):
+        raise ApiError(409, "room_occupied", "Phòng vẫn có khách chưa trả phòng.")
+
+
 def check_overlaps(tenant_id, rooms, start, end, exclude=None):
     query = select(ReservationRoom.id).where(
         ReservationRoom.tenant_id == tenant_id,
@@ -836,6 +855,12 @@ def handle_edit_reservation(tenant_id, reservation_id):
         kinds = sorted({room.room_type_id for room in locked_rooms})
         lock_inventory(tenant_id, kinds, min(start, row.check_in), max(end, row.check_out))
         check_overlaps(tenant_id, rooms, start, end, row.id)
+        cancel_reservation_tasks(
+            row,
+            locked_rooms,
+            "stay_changed",
+            revised_stay=({room.id for room in rooms}, start, end),
+        )
         quote = quote_stay(
             tenant_id,
             numbers,
@@ -966,6 +991,7 @@ def handle_change_status(tenant_id, reservation_id):
             raise ApiError(
                 409, "room_not_ready", "Tất cả phòng phải sạch và đang hoạt động để nhận phòng."
             )
+        check_current_occupancy(tenant_id, rooms, row.id)
         row.checked_in_at = utcnow()
         for room in rooms:
             invalidate_room_tasks(room, "checkin")
@@ -994,6 +1020,7 @@ def handle_change_status(tenant_id, reservation_id):
             cancel_reservation_tasks(row, rooms, "no_show")
         else:
             row.cancelled_at = utcnow()
+            cancel_reservation_tasks(row, rooms, "cancelled")
         lock_inventory(
             tenant_id, sorted({room.room_type_id for room in linked}), row.check_in, row.check_out
         )

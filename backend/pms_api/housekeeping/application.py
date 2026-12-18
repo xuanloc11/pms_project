@@ -511,7 +511,7 @@ def task_current(task, room):
         )
 
 
-def cancel_reservation_tasks(reservation, rooms, reason):
+def cancel_reservation_tasks(reservation, rooms, reason, *, revised_stay=None):
     """Caller holds the reservation and room locks; other stays' tasks remain usable."""
     room_map = {room.id: room for room in rooms}
     tasks = db.session.scalars(
@@ -525,6 +525,19 @@ def cancel_reservation_tasks(reservation, rooms, reason):
         .with_for_update()
     )
     for task in tasks:
+        if revised_stay is not None:
+            room_ids, arrival, departure = revised_stay
+            if not task.source_key.startswith("plan:"):
+                continue
+            if task.room_id in room_ids and (
+                (task.kind == "arrival" and task.date == arrival)
+                or (task.kind == "departure" and task.date == departure)
+            ):
+                continue
+        # A later edit may restore the same room and date. Keep the history
+        # but free the automatic plan key for that future generation.
+        if task.source_key.startswith("plan:"):
+            task.source_key = f"superseded:{task.id}"
         task.status = "cancelled"
         task.revision += 1
         work_log(

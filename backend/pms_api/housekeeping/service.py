@@ -74,6 +74,7 @@ def planned_room_ids(tenant_id, day, rooms):
                 HousekeepingTask.tenant_id == tenant_id,
                 HousekeepingTask.date == day,
                 HousekeepingTask.room_id.in_(rooms),
+                ~HousekeepingTask.source_key.startswith("superseded:"),
             )
         )
         if task.room_revision == rooms[task.room_id].housekeeping_revision

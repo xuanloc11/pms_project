@@ -17,6 +17,7 @@ import BookingTabs from './BookingTabs'
 import StayChangeForm from './StayChangeForm'
 import { openBookingDocument } from '../bookingDocument'
 import { bookingEditInput } from '../bookingDraft'
+import { checkInBlockReason } from '../bookingLifecycle'
 import LegacyOverlay from '../../components/LegacyOverlay'
 import { useDraftGuard } from '../../../../shared/drafts/DraftGuardProvider'
 import { AccessMessage } from '../../../../shared/components/AccessControl'
@@ -239,6 +240,11 @@ export default function BookingDetailPanel({
   }
 
   const anyBusy = busy || childPending
+  const checkInReason =
+    booking.status === 'CONFIRMED' && access('reservations.write', 'RESERVATION_VIEW').allowed
+      ? checkInBlockReason(booking, rooms, bookings, today(settings.timezone))
+      : ''
+  const checkInHint = checkInReason ? tUi('booking.checkIn.' + checkInReason) : ''
   // Never queue a checkout behind a pending write: it would run later with a stale version.
   const onCheckout = () => {
     if (inFlight.current || childPendingRef.current) return
@@ -360,7 +366,8 @@ export default function BookingDetailPanel({
                       <button
                         type="button"
                         className="booking-detail-button booking-detail-button--success"
-                        disabled={anyBusy}
+                        disabled={anyBusy || Boolean(checkInReason)}
+                        title={checkInHint || undefined}
                         onClick={() => act('IN_HOUSE')}
                       >
                         <LogIn size={16} aria-hidden="true" />
@@ -417,6 +424,7 @@ export default function BookingDetailPanel({
                     </button>
                   )}
               </div>
+              {checkInHint && <p className="booking-detail-help">{checkInHint}</p>}
               {booking.status === 'CONFIRMED' && booking.checkIn > today(settings.timezone) && (
                 <p className="booking-detail-help">
                   {labelUi(
