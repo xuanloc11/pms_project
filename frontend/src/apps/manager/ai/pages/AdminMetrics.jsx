@@ -87,7 +87,7 @@ function MeasurementImport({ requestSystem, refresh, catalog }) {
       {rows.map((row, i) => (
         <p key={i}>
           <strong>
-            {row.metricCode} · {row.runId} · {t('metrics.' + row.status)} · {row.value ?? '—'}{' '}
+            {row.metricCode} · {row.runId} · {t(`metrics.${row.status}`)} · {row.value ?? '—'}{' '}
             {units[row.unit]}
           </strong>
           <br />

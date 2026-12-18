@@ -14,6 +14,8 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
+from common.values import validate_json_depth
+
 from .errors import ProviderError as ProviderError
 
 BASES = {
@@ -92,6 +94,7 @@ class ChannexClient:
             if allow_empty and method == "DELETE" and status == 204 and not data:
                 return {"meta": {"message": "Success"}, "_http_status": status}
             result = json.loads(data, parse_float=finite_number, parse_constant=finite_number)
+            validate_json_depth(result)
             if (
                 not isinstance(result, dict)
                 or "errors" in result

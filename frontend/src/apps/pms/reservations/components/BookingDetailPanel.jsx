@@ -244,7 +244,7 @@ export default function BookingDetailPanel({
     booking.status === 'CONFIRMED' && access('reservations.write', 'RESERVATION_VIEW').allowed
       ? checkInBlockReason(booking, rooms, bookings, today(settings.timezone))
       : ''
-  const checkInHint = checkInReason ? tUi('booking.checkIn.' + checkInReason) : ''
+  const checkInHint = checkInReason ? tUi(`booking.checkIn.${checkInReason}`) : ''
   // Never queue a checkout behind a pending write: it would run later with a stale version.
   const onCheckout = () => {
     if (inFlight.current || childPendingRef.current) return
