@@ -26,7 +26,7 @@ function Pages({ request, tenant }) {
       request('/templates', { signal: controller.signal }),
     ])
       .then(([list, library]) => {
-        if (alive.current) {
+        if (alive.current && !controller.signal.aborted) {
           setPages(list.pages)
           setHasMore(list.hasMore)
           setTemplates(library.templates)
@@ -36,7 +36,7 @@ function Pages({ request, tenant }) {
         if (!controller.signal.aborted && alive.current) setError(errorText(e))
       })
       .finally(() => {
-        if (alive.current) setLoading(false)
+        if (alive.current && !controller.signal.aborted) setLoading(false)
       })
     return () => {
       alive.current = false
@@ -100,11 +100,21 @@ function Pages({ request, tenant }) {
       <form className="mk-create" onSubmit={create}>
         <label>
           Tên trang
-          <input value={name} maxLength={160} required onChange={(e) => setName(e.target.value)} />
+          <input
+            disabled={busy}
+            value={name}
+            maxLength={160}
+            required
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label>
           Bắt đầu từ
-          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+          <select
+            disabled={busy || loading}
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+          >
             {templates.length ? (
               templates.map((item) => (
                 <option key={item.id} value={item.id}>

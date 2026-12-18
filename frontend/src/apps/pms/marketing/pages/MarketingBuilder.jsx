@@ -232,12 +232,21 @@ function Builder({ request, pageId, tenant }) {
           </button>
         </div>
       </header>
-      {editor.saveError && (
+      {editor.saveError && !editor.error && (
         <div className="mk-error" role="alert">
           Chưa tự lưu được. {editor.saveError}{' '}
-          <button type="button" className="mk-button" disabled={locked} onClick={editor.save}>
-            Thử lưu lại
-          </button>
+          {editor.saveConflict ? (
+            <>
+              Sao chép phần muốn giữ trước khi tải lại.
+              <button type="button" className="mk-button" disabled={locked} onClick={editor.reload}>
+                Tải lại bản mới nhất
+              </button>
+            </>
+          ) : (
+            <button type="button" className="mk-button" disabled={locked} onClick={editor.save}>
+              Thử lưu lại
+            </button>
+          )}
         </div>
       )}
       {editor.error && (
@@ -246,6 +255,12 @@ function Builder({ request, pageId, tenant }) {
           <button className="mk-button" onClick={editor.reload} disabled={locked} type="button">
             Tải lại bản mới nhất
           </button>
+        </div>
+      )}
+      {!inReview && page.review?.decision === 'changes_requested' && (
+        <div className="mk-notice">
+          <strong>Yêu cầu chỉnh sửa v{page.revisionNumber}</strong>
+          <p>{page.review.note}</p>
         </div>
       )}
       {editor.notice && (
@@ -661,6 +676,9 @@ function Builder({ request, pageId, tenant }) {
               {approved ? `Đã duyệt v${page.revisionNumber}` : `Duyệt v${page.revisionNumber}`}
             </button>
             <div className="mk-publish-summary">
+              <p>
+                Mỗi khách sạn chỉ có một trang công khai. Xuất bản sẽ thay thế trang đang hiển thị.
+              </p>
               <span>Đường dẫn công khai</span>
               <strong>{artifact?.publicPath}</strong>
               <button
@@ -724,6 +742,7 @@ function Builder({ request, pageId, tenant }) {
         <section className="mk-history" aria-label="Lịch sử xuất bản">
           <div className="mk-actions">
             <h2>Lịch sử xuất bản</h2>
+            <p>Khôi phục sẽ thay thế trang công khai và giữ nguyên bản nháp.</p>
             <button
               className="mk-button"
               type="button"
@@ -739,13 +758,15 @@ function Builder({ request, pageId, tenant }) {
               <div className="mk-history-row" key={release.id}>
                 <span>
                   Phiên bản v{release.revisionNumber} ·{' '}
-                  {release.isLive ? 'Đang công khai' : 'Đã xuất bản trước đây'}
+                  {release.id === page.publishedReleaseId
+                    ? 'Đang công khai'
+                    : 'Đã xuất bản trước đây'}
                   <small>{release.slug}</small>
                 </span>
                 <button
                   className="mk-button"
                   type="button"
-                  disabled={locked || release.isLive}
+                  disabled={locked || release.id === page.publishedReleaseId}
                   onClick={() => editor.restore(release.id)}
                 >
                   Khôi phục bản này

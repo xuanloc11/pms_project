@@ -52,6 +52,8 @@ export default function useMarketingPage(request, pageId) {
           setSaveFailure(null)
           setLibrary(templates)
           setArtifact(null)
+          setHistoryOpen(false)
+          setNotice('')
           setStage('edit')
           setJob(null)
           setError('')
@@ -154,7 +156,15 @@ export default function useMarketingPage(request, pageId) {
   // Autosave never replaces the live draft. A newer edit or undo during
   // the request is saved against the returned version on the next idle pass.
   useEffect(() => {
-    if (stage !== 'edit' || busy || saving || !dirty || saveFailure?.draft === document) return
+    if (
+      stage !== 'edit' ||
+      busy ||
+      saving ||
+      !dirty ||
+      saveFailure?.conflict ||
+      saveFailure?.draft === document
+    )
+      return
     const timer = setTimeout(async () => {
       if (pending.current) return
       pending.current = true
@@ -170,7 +180,11 @@ export default function useMarketingPage(request, pageId) {
         setNotice('')
       } catch (e) {
         if (alive.current && version === operationVersion.current)
-          setSaveFailure({ draft: document, message: errorText(e) })
+          setSaveFailure({
+            draft: document,
+            message: errorText(e),
+            conflict: e.status === 409 || e.code === 'marketing_revision_conflict',
+          })
       } finally {
         pending.current = false
         if (alive.current) setSaving(false)
@@ -260,7 +274,10 @@ export default function useMarketingPage(request, pageId) {
         manifestHash: artifact.manifestHash,
       })
       accept(next)
-      if (alive.current) setNotice(`Đã xuất bản phiên bản v${next.revisionNumber}.`)
+      if (alive.current) {
+        setHistoryOpen(false)
+        setNotice(`Đã xuất bản phiên bản v${next.revisionNumber}.`)
+      }
     })
   const unpublish = () =>
     run(async () => {
@@ -361,7 +378,11 @@ export default function useMarketingPage(request, pageId) {
     page,
     ...history,
     saving,
-    saveError: dirty && saveFailure?.draft === document ? saveFailure.message : null,
+    saveConflict: dirty && saveFailure?.conflict,
+    saveError:
+      dirty && (saveFailure?.conflict || saveFailure?.draft === document)
+        ? saveFailure.message
+        : null,
     library,
     images,
     html: stage === 'review' ? artifact?.html || '' : html,

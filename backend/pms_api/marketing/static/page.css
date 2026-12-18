@@ -17,3 +17,7 @@
   content: ""; position: absolute; inset: 0; background: rgb(7 20 32 / 64%); z-index: -1;
 }
 .layout-background .with-image, .layout-background .with-image :is(.eyebrow, .body-copy) { color: white }
+
+/* Public names and menu labels may be long, unbroken booking references. */
+.wrap { overflow-wrap: anywhere }
+.header nav, .header nav a, .section-inner > * { min-width: 0; max-width: 100% }

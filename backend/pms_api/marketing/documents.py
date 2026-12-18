@@ -219,6 +219,7 @@ def initial_document(hotel_name, template_id="hotel"):
     }
     layouts = {
         "hotel": SECTION_TYPES,
+        "custom": ("hero",),
         "campaign": ("hero", "offers", "about", "contact"),
         "retreat": ("hero", "gallery", "about", "amenities", "rooms", "offers", "faq", "contact"),
     }
@@ -240,7 +241,7 @@ def initial_document(hotel_name, template_id="hotel"):
                     "type": kind,
                     "heading": titles[kind],
                     "body": "Liên hệ khách sạn để được tư vấn cho kỳ lưu trú của bạn."
-                    if kind == "hero"
+                    if kind == "hero" and template_id != "custom"
                     else "",
                     "imageUrl": "",
                     "imageAlt": "",
