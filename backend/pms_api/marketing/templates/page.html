@@ -11,7 +11,7 @@
   {% if canonical %}<link rel="canonical" href="{{ canonical }}"><meta property="og:url" content="{{ canonical }}">{% endif %}
   <style>{{ css | safe }}</style>
 </head>
-<body class="theme-{{ page.brand.theme }}"{% if page.brand.accentColor %} style="--page-accent: {{ page.brand.accentColor }}; --page-on-accent: {{ page.brand.contrastColor }}"{% endif %}>
+<body class="theme-{{ page.brand.theme }} font-{{ page.brand.get('font', 'system') }}"{% if page.brand.accentColor %} style="--page-accent: {{ page.brand.accentColor }}; --page-on-accent: {{ page.brand.contrastColor }}"{% endif %}>
   <a class="skip" href="#main">{{ 'Đến nội dung chính' if page.locale == 'vi' else 'Skip to content' }}</a>
   <header class="header wrap">
     <a class="brand" href="#main">{% if page.brand.logoUrl %}<img class="brand-logo" src="{{ page.brand.logoUrl }}" alt="{{ page.brand.name }}">{% endif %}{{ page.brand.name }}</a>
@@ -21,7 +21,8 @@
   </header>
   <main id="main">
     {% for section in page.sections if section.visible %}
-    <section id="{{ section.id }}" class="section {{ 'hero' if section.type == 'hero' else '' }}">
+    <section id="{{ section.id }}" class="section layout-{{ section.get('layout', 'right') }} {{ 'hero' if section.type == 'hero' else '' }}">
+      {% if section.imageUrl and section.get('layout') == 'background' %}<img class="backdrop" src="{{ section.imageUrl }}" alt="{{ section.imageAlt }}" referrerpolicy="no-referrer">{% endif %}
       <div class="wrap section-inner {{ 'with-image' if section.imageUrl else '' }}">
         <div>
           {% if section.type == 'hero' %}<p class="eyebrow">{{ page.brand.name }}</p><h1>{{ section.heading }}</h1>
@@ -29,7 +30,7 @@
           {% if section.body %}<p class="body-copy">{{ section.body }}</p>{% endif %}
           {% if section.type in ('hero', 'contact') and page.cta.url %}<a class="cta" href="{{ page.cta.url }}" rel="noopener noreferrer">{{ page.cta.label }}</a>{% endif %}
         </div>
-        {% if section.imageUrl %}<img src="{{ section.imageUrl }}" alt="{{ section.imageAlt }}" loading="{{ 'eager' if section.type == 'hero' else 'lazy' }}" referrerpolicy="no-referrer">{% endif %}
+        {% if section.imageUrl and section.get('layout') != 'background' %}<img src="{{ section.imageUrl }}" alt="{{ section.imageAlt }}" loading="{{ 'eager' if section.type == 'hero' else 'lazy' }}" referrerpolicy="no-referrer">{% endif %}
       </div>
     </section>
     {% endfor %}

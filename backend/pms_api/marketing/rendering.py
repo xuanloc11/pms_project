@@ -7,7 +7,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .documents import checksum, validate_document
 
-RENDERER_VERSION = "marketing-2"
+RENDERER_VERSION = "marketing-4"
 ROOT = Path(__file__).resolve().parent
 ENV = Environment(
     loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(("html",))

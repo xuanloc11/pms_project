@@ -62,6 +62,8 @@ def guide_digest():
 def retrieve(topic, *, approved_digest=None):
     if approved_digest != guide_digest():
         return None
+    if topic == "payments":
+        topic = "payment"
     item = GUIDE.get(topic)
     if not item:
         return None

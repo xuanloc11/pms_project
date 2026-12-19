@@ -479,7 +479,7 @@ def room_numbers(data, current=None):
     return sorted(numbers)
 
 
-def lock_rooms(tenant_id, numbers):
+def lock_rooms(tenant_id, numbers, *, check_in_for=None):
     rooms = (
         db.session.execute(
             select(PhysicalRoom)
@@ -492,7 +492,28 @@ def lock_rooms(tenant_id, numbers):
     )
     if len(rooms) != len(numbers):
         raise ApiError(404, "not_found", "Một phòng không thuộc khách sạn này.")
+    if check_in_for is not None:
+        check_current_occupancy(tenant_id, rooms, check_in_for)
     return rooms
+
+
+def check_current_occupancy(tenant_id, rooms, reservation_id):
+    """With room locks held, check actual occupants even past scheduled checkout."""
+    occupied = (
+        select(ReservationRoom.id)
+        .join(Reservation, Reservation.id == ReservationRoom.reservation_id)
+        .where(
+            ReservationRoom.tenant_id == tenant_id,
+            Reservation.tenant_id == tenant_id,
+            ReservationRoom.room_id.in_([room.id for room in rooms]),
+            ReservationRoom.active.is_(True),
+            Reservation.id != reservation_id,
+            Reservation.status == "IN_HOUSE",
+        )
+        .limit(1)
+    )
+    if db.session.scalar(occupied):
+        raise ApiError(409, "room_occupied", "Phòng vẫn có khách chưa trả phòng.")
 
 
 def check_overlaps(tenant_id, rooms, start, end, exclude=None):
@@ -836,6 +857,13 @@ def handle_edit_reservation(tenant_id, reservation_id):
         kinds = sorted({room.room_type_id for room in locked_rooms})
         lock_inventory(tenant_id, kinds, min(start, row.check_in), max(end, row.check_out))
         check_overlaps(tenant_id, rooms, start, end, row.id)
+        cancel_reservation_tasks(
+            row,
+            locked_rooms,
+            "stay_changed",
+            session=db.session,
+            revised_stay=({room.id for room in rooms}, start, end),
+        )
         quote = quote_stay(
             tenant_id,
             numbers,
@@ -950,7 +978,11 @@ def handle_change_status(tenant_id, reservation_id):
             409, "invalid_transition", "Trạng thái đặt phòng không cho phép thao tác này."
         )
     linked = rows_for(ReservationRoom, tenant_id, row.id)
-    rooms = lock_rooms(tenant_id, sorted((room.room_number for room in linked)))
+    rooms = lock_rooms(
+        tenant_id,
+        sorted(room.room_number for room in linked),
+        check_in_for=row.id if status == "IN_HOUSE" else None,
+    )
     if status in {"IN_HOUSE", "NO_SHOW"}:
         today = datetime.now(
             ZoneInfo(runtime().state.tenant.settings.get("timezone", "Asia/Ho_Chi_Minh"))
@@ -991,9 +1023,10 @@ def handle_change_status(tenant_id, reservation_id):
                 )
         elif status == "NO_SHOW":
             row.no_show_at = utcnow()
-            cancel_reservation_tasks(row, rooms, "no_show")
+            cancel_reservation_tasks(row, rooms, "no_show", session=db.session)
         else:
             row.cancelled_at = utcnow()
+            cancel_reservation_tasks(row, rooms, "cancelled", session=db.session)
         lock_inventory(
             tenant_id, sorted({room.room_type_id for room in linked}), row.check_in, row.check_out
         )

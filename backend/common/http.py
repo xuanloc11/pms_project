@@ -8,6 +8,7 @@ from flask import current_app, jsonify, request
 from flask.views import MethodView
 
 from .errors import ApiError
+from .values import validate_json_depth
 
 _registered_views = WeakKeyDictionary()
 
@@ -34,7 +35,8 @@ class RequestData:
     def payload():
         try:
             value = request.get_json(silent=True)
-        except RecursionError:
+            validate_json_depth(value)
+        except RecursionError, ValueError:
             value = None
         if not isinstance(value, dict):
             raise ApiError(422, "invalid_json", "Nội dung phải là một JSON object.")

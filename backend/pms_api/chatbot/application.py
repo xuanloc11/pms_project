@@ -56,28 +56,34 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
         keys = ("reservedNights", "capacityNights", "reservedOccupancyPercent")
     if plan["metric"] == "bookings":
         keys = ("bookings", "reservedNights")
-    if intent == "summary" or plan["metric"] == "operations":
-        keys = tuple(LABELS)
-    if not report["rows"] or not report["values"]:
+    if plan["metric"] == "operations":
+        keys = ("bookings", "reservedNights", "capacityNights", "reservedOccupancyPercent")
+    values = report["values"]
+    if not report["rows"] or not any(values.get(key) is not None for key in keys):
         return {
             **envelope,
             "content": "Nguồn báo cáo chưa đủ dữ liệu để kết luận.",
             "requiredAction": "reports.view",
         }
-    if (
-        plan["metric"] == "occupancy"
-        and report["values"].get("reservedOccupancyPercent") == "unknown"
+    if plan["metric"] == "occupancy" and values.get("reservedOccupancyPercent") in (
+        None,
+        "unknown",
     ):
         return {
             **envelope,
             "content": "Chưa đủ dữ liệu khả năng phục vụ để tính công suất. Không thay mẫu số bằng một giá trị giả định.",
             "requiredAction": "reports.view",
         }
+    if intent == "summary":
+        keys = tuple(LABELS)
     lines = [
         f"Kỳ {report['start']} → {report['end']} (không bao gồm ngày kết thúc), {report['currency']}; cơ sở tiền tệ gốc."
     ]
     for key in keys:
-        if key in report["values"]:
+        if key == "reservedOccupancyPercent" and values.get(key) == "unknown":
+            lines.append("Chưa đủ dữ liệu khả năng phục vụ để tính công suất.")
+            continue
+        if values.get(key) is not None:
             unit = (
                 "%"
                 if key == "reservedOccupancyPercent"

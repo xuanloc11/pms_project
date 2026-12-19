@@ -40,8 +40,8 @@ export function providerQuestion(text) {
   const question = normalizeQuestion(text)
   return (
     /huong dan|quy trinh|cach |how to|guide|如何/.test(question) ||
-    /doanh thu|cong suat|bao cao|revenue|occupancy|report|营收|入住率/.test(question) ||
-    (/thanh toan|payments|付款/.test(question) && !groups.paymentMethods.test(question)) ||
+    /doanh thu|cong suat|bao cao|revenue|occupancy|report|营收|客房收入|入住率/.test(question) ||
+    (/thanh toan|payments?|付款/.test(question) && !groups.paymentMethods.test(question)) ||
     (/\d{4}-\d{2}-\d{2}/.test(question) &&
       !Object.values(groups).some((pattern) => pattern.test(question)))
   )
@@ -196,7 +196,7 @@ export function workspaceAnswer(text, context, scope, t, now = Date.now()) {
               : null
       if (condition && row.condition !== condition) return false
       if (
-        /phong (?:con )?trong|trong toi nay|co the dat|available|空房/.test(question) &&
+        /phong (?:con )?trong|con trong|trong toi nay|co the dat|available|空房/.test(question) &&
         row.bookableTonight !== true
       )
         return false

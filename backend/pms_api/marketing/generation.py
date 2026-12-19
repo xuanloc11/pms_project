@@ -5,7 +5,7 @@ from datetime import timedelta
 from urllib.request import build_opener
 
 from flask import current_app, g
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from common import ApiError
 from pms_api.ai.responses import NoRedirect, complete
@@ -97,6 +97,18 @@ def enqueue(page, actor_id, data, key):
             MarketingGeneration.tenant_id == page.tenant_id, MarketingGeneration.created_at >= since
         )
     )
+    # A closed tab no longer polls its job. Expire queued work under the tenant
+    # mutation lock without retrying provider calls or resetting the daily quota.
+    db.session.execute(
+        update(MarketingGeneration)
+        .where(
+            MarketingGeneration.tenant_id == page.tenant_id,
+            MarketingGeneration.status == "queued",
+            MarketingGeneration.created_at <= utcnow() - timedelta(seconds=30),
+        )
+        .values(status="failed", error_code="queue_timeout")
+        .execution_options(synchronize_session="fetch")
+    )
     active = db.session.scalar(
         select(func.count())
         .select_from(MarketingGeneration)
@@ -185,6 +197,12 @@ def generate(snapshot, *, api_key=None, completion=None):
             else:
                 # Alt text is public business copy too; keep its approved description.
                 section["imageAlt"] = original_images[section["imageUrl"]]
+        # Visual choices belong to the editor, including after a section rewrite.
+        layouts = {s["id"]: s["layout"] for s in original["sections"] if "layout" in s}
+        for section in document["sections"]:
+            section.pop("layout", None)
+            if section["id"] in layouts:
+                section["layout"] = layouts[section["id"]]
         target = snapshot.get("sectionId")
         if target:
             changed = next((s for s in document["sections"] if s["id"] == target), None)

@@ -8,6 +8,7 @@ from sqlalchemy import delete, select
 
 from pms_api.bookings.application import (
     begin_write,
+    check_current_occupancy,
     check_guest_capacity,
     check_overlaps,
     decimal_text,
@@ -107,6 +108,7 @@ def change_preview(row, data):
         }
     )
     if end > effective:
+        check_current_occupancy(row.tenant_id, selected, row.id)
         check_overlaps(row.tenant_id, selected, effective, end, row.id)
         quote = quote_stay(
             row.tenant_id,
@@ -277,7 +279,7 @@ def handle_confirm_stay_change(tenant_id, reservation_id):
         )
     )
     selected = [room for room in rooms if room.number in preview["rooms"]]
-    cancel_reservation_tasks(row, rooms, "stay_changed")
+    cancel_reservation_tasks(row, rooms, "stay_changed", session=db.session)
     for room in rooms:
         if room.number in preview["previousRooms"] and (
             room.number not in preview["rooms"] or preview["checkoutNow"]

@@ -36,6 +36,8 @@ export function ChatConversation({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [denied, setDenied] = useState(false)
+  const [, refreshExpiry] = useState(0)
   const [pending, setPending] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
   const composer = useRef(null)
@@ -49,14 +51,26 @@ export function ChatConversation({
     inFlight = useRef(false),
     bottom = useRef(null)
   useEffect(() => {
+    const delay = Date.parse(workspaceContext?.expiresAt) - Date.now()
+    if (!Number.isFinite(delay) || delay <= 0 || delay > 330000) return
+    const timer = setTimeout(() => refreshExpiry((value) => value + 1), delay + 1)
+    return () => clearTimeout(timer)
+  }, [workspaceContext?.expiresAt])
+  useEffect(() => {
     mounted.current = true
     const abort = new AbortController()
     request('/chatbot/config', { signal: abort.signal, quiet: true })
       .then((result) => {
-        if (!abort.signal.aborted) setSettings(result)
+        if (!abort.signal.aborted) {
+          setSettings(result)
+          setDenied(false)
+        }
       })
       .catch((e) => {
-        if (!abort.signal.aborted) setError(e.message)
+        if (!abort.signal.aborted) {
+          setDenied([401, 403].includes(e.status))
+          setError(e.message)
+        }
       })
     return () => {
       mounted.current = false
@@ -98,7 +112,25 @@ export function ChatConversation({
         setPending(null)
       }
     } catch (e) {
-      if (mounted.current) setError(controller.signal.aborted ? t('chatbot.timeout') : e.message)
+      if (!mounted.current) return
+      setDenied([401, 403].includes(e.status))
+      setError(controller.signal.aborted ? t('chatbot.timeout') : e.message)
+      // Only keep the same request for an uncertain transport result or a running job.
+      const rejected =
+        [400, 401, 403, 404, 413, 422, 429].includes(e.status) ||
+        (e.status === 409 &&
+          !['chatbot_in_progress', 'chatbot_outcome_unknown'].includes(e.code)) ||
+        [
+          'chatbot_disabled',
+          'chatbot_unconfigured',
+          'chatbot_provider_failed',
+          'chatbot_invalid_plan',
+        ].includes(e.code)
+      if (rejected) {
+        setPending(null)
+        setMessages((previous) => previous.slice(0, -1))
+        setText(intent.payload.messages.at(-1).content)
+      }
     } finally {
       clearTimeout(timer)
       inFlight.current = false
@@ -290,9 +322,11 @@ export function ChatConversation({
       {error && (
         <div className="pms-chat-error" role="alert">
           <p>{error}</p>
-          <a href="/id/reports" target="_top">
-            {t('chatbot.openReports')}
-          </a>
+          {!denied && reportPrompts.length > 0 && (
+            <a href="/id/reports" target="_top">
+              {t('chatbot.openReports')}
+            </a>
+          )}
           {pending ? (
             <button type="button" disabled={busy} onClick={() => deliver(pending)}>
               {t('chatbot.checkAgain')}

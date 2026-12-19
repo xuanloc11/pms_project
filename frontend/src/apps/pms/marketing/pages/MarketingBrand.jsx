@@ -14,6 +14,7 @@ function Brand({ request }) {
     contactUrl: '',
     facts: '',
   })
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,7 +31,7 @@ function Brand({ request }) {
     const controller = new AbortController()
     request('/brand', { signal: controller.signal })
       .then((result) => {
-        if (!alive.current) return
+        if (!alive.current || controller.signal.aborted) return
         const complete = {
           publicName: '',
           description: '',
@@ -49,7 +50,7 @@ function Brand({ request }) {
       alive.current = false
       controller.abort()
     }
-  }, [request])
+  }, [request, attempt])
   async function save(event) {
     event.preventDefault()
     if (pending.current || !saved) return
@@ -90,9 +91,21 @@ function Brand({ request }) {
       {error && (
         <div className="mk-error" role="alert">
           {error}
+          {!saved && (
+            <button
+              className="mk-button"
+              type="button"
+              onClick={() => {
+                setError('')
+                setAttempt((previous) => previous + 1)
+              }}
+            >
+              Tải lại hồ sơ
+            </button>
+          )}
         </div>
       )}
-      {notice && (
+      {notice && !hasChanges && (
         <p className="mk-notice" role="status">
           {notice}
         </p>
@@ -101,6 +114,7 @@ function Brand({ request }) {
         <label>
           Tên khách sạn công khai
           <input
+            disabled={!saved || busy}
             value={profile.publicName}
             maxLength={160}
             onChange={(e) => setProfile({ ...profile, publicName: e.target.value })}
@@ -109,6 +123,7 @@ function Brand({ request }) {
         <label>
           Địa chỉ công khai
           <input
+            disabled={!saved || busy}
             value={profile.address}
             maxLength={400}
             onChange={(e) => setProfile({ ...profile, address: e.target.value })}
@@ -117,6 +132,7 @@ function Brand({ request }) {
         <label>
           Giới thiệu
           <textarea
+            disabled={!saved || busy}
             value={profile.description}
             maxLength={2000}
             onChange={(e) => setProfile({ ...profile, description: e.target.value })}
@@ -125,6 +141,7 @@ function Brand({ request }) {
         <label>
           Đường dẫn đặt phòng, tel: hoặc mailto:
           <input
+            disabled={!saved || busy}
             value={profile.contactUrl}
             maxLength={2048}
             placeholder="https://… hoặc tel:+84…"
@@ -134,6 +151,7 @@ function Brand({ request }) {
         <label>
           Tiện ích và thông tin đã xác nhận
           <textarea
+            disabled={!saved || busy}
             value={profile.facts}
             maxLength={4000}
             onChange={(e) => setProfile({ ...profile, facts: e.target.value })}
