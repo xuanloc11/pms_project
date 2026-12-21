@@ -1,4 +1,4 @@
-"""Dá»± toÃ¡n ngoáº¡i tuyáº¿n, chá»‰ giá»¯ thÃ¢n yÃªu cáº§u trong RAM."""
+"""Dự toán ngoại tuyến, chỉ giữ thân yêu cầu trong RAM."""
 
 import argparse
 import json
@@ -40,10 +40,10 @@ def capture(chat, builder):
             )
             expected = int(key not in {"Q57", "Q58", "Q59", "Q60"})
             if len(recorder.payloads) != expected:
-                raise ValueError(f"Sai sá»‘ yÃªu cáº§u {key}")
+                raise ValueError(f"Sai số yêu cầu {key}")
             groups[group].extend(recorder.payloads)
     if [len(v) for v in groups.values()] != [66, 20]:
-        raise ValueError("Bá»™ Ä‘á» Ä‘Ã£ thay Ä‘á»•i")
+        raise ValueError("Bộ đề đã thay đổi")
     return groups
 
 
@@ -62,11 +62,11 @@ def main():
             if any(x is not None for x in prices) and not all(
                 x is not None and math.isfinite(x) and x >= 0 for x in prices
             ):
-                parser.error("Cáº§n Ä‘á»§ cáº·p Ä‘Æ¡n giÃ¡ khÃ´ng Ã¢m")
+                parser.error("Cần đủ cặp đơn giá không âm")
             chars = sum(len(json.dumps(p, ensure_ascii=False)) for p in payloads) * n
             cap = sum(p["max_output_tokens"] for p in payloads) * n
             for scenario, ratio, fraction in zip(
-                ("min", "ká»³_vá»ng", "max"),
+                ("min", "kỳ_vọng", "max"),
                 (4, 3, 1),
                 ((0.01, 0.025, 1) if group == "chat" else (0.1, 0.5, 1)),
                 strict=True,
@@ -74,7 +74,7 @@ def main():
                 incoming = math.ceil(chars / ratio)
                 outgoing = math.ceil(cap * fraction)
                 cost = (
-                    "â€”"
+                    "—"
                     if prices[0] is None
                     else f"{(incoming * prices[0] + outgoing * prices[1]) / 1e6:.8f}"
                 )
@@ -84,4 +84,3 @@ def main():
 if __name__ == "__main__":
     with loopback_only():
         main()
-
