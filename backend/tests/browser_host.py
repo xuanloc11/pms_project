@@ -10,6 +10,7 @@ import os
 import sqlite3
 import sys
 import threading
+import types
 from datetime import timedelta
 from pathlib import Path
 
@@ -24,11 +25,17 @@ from flask import jsonify, request  # noqa: E402
 
 from pms_api.ai.responses import ProviderError  # noqa: E402
 from pms_api.chatbot import application, service  # noqa: E402
-from pms_api.chatbot.domain import private_query, validate_plan  # noqa: E402
+from pms_api.chatbot.context import prepare  # noqa: E402
 from pms_api.chatbot.models import ChatbotRequest  # noqa: E402, F401
+from pms_api.chatbot.tools import tool_for  # noqa: E402
 from pms_api.chatbot.urls import chatbot  # noqa: E402
 from pms_api.marketing import generation  # noqa: E402
 from pms_api.marketing.models import MarketingGeneration  # noqa: E402
+
+# The SQLite host has no OTA worker; chat still writes the real tenant AuditLog.
+channels_fixture = types.ModuleType("pms_api.channels.service")
+channels_fixture.enqueue_audit = lambda _entry: None
+sys.modules["pms_api.channels.service"] = channels_fixture
 
 
 def main():
@@ -82,50 +89,86 @@ def main():
     db.session.commit()
     baseline = sqlite3.connect(":memory:", check_same_thread=False)
 
-    def router(data, model):
-        query = private_query(data["messages"][-1]["content"])
-        words = set(query["terms"])
+    def synthetic_completion(**arguments):
+        import json
+
+        query = json.loads(arguments["input_data"])
+        prepared = prepare(
+            [{"role": "user", "content": text} for text in query["userTurns"]], query["system"]
+        )
         result = {
             "intent": "clarify",
-            "metric": "none",
-            "start": "",
-            "end": "",
-            "currency": "",
+            "tasks": [],
             "topic": "none",
+            "question": "",
+            "suggestions": [],
         }
-        if words & {"huong dan", "how"}:
-            result.update(
-                intent="documentation",
-                topic="marketing" if words & {"landing", "marketing"} else "booking",
-            )
-        elif len(query["dates"]) == 2 and len(query["currencies"]) == 1:
-            result.update(
-                intent="lookup",
-                metric="payments" if words & {"thanh toan", "payment"} else "revenue",
-                start=query["dates"][0],
-                end=query["dates"][1],
-                currency=query["currencies"][0],
-            )
-        return validate_plan(result, query)
+        if prepared["blocked"]:
+            result["intent"] = "deny"
+        elif prepared["knowledgeQuery"]:
+            result.update(intent="documentation", topic="booking")
+        elif prepared["metric"] != "none":
+            period = prepared["query"]["dates"]
+            selected = {
+                "tool": tool_for(prepared["metric"]),
+                "metric": prepared["metric"],
+                "start": period[0] if len(period) == 2 else "",
+                "end": period[1] if len(period) == 2 else "",
+                "currency": prepared["query"]["currencies"][0]
+                if len(prepared["query"]["currencies"]) == 1
+                else "",
+                "filter": "all",
+                "event": "",
+                "periodText": query["message"],
+            }
+            result["tasks"] = [selected]
+            if len(period) == 2:
+                result["intent"] = "lookup"
+            else:
+                result.update(
+                    question="Bạn muốn xem kỳ nào?", suggestions=["Tháng này", "Tháng trước"]
+                )
+            if prepared["comparison"]:
+                result["intent"] = "compare"
+                result["tasks"].append(
+                    {
+                        **selected,
+                        "start": prepared["comparison"][0],
+                        "end": prepared["comparison"][1],
+                    }
+                )
+        return result, {}
 
-    service.respond = router
+    # Retain the real context, slot validation and decision engine around the fixture.
+    service.complete = synthetic_completion
 
     @support.security.require_tenant("reports.view")
     def synthetic_report(tenant_id, plan):
         amount = "123.4567" if tenant_id == "hotel-a" else "987.6543"
+        operational = plan["metric"] in {"occupancy", "bookings", "operations"}
         return {
             "values": {
                 "roomRevenue": amount,
                 "realizedRevenue": amount,
                 "adr": amount,
                 "servedNights": "1",
+                **(
+                    {
+                        "bookings": "2",
+                        "reservedNights": "3",
+                        "capacityNights": "12",
+                        "reservedOccupancyPercent": "25.0000",
+                    }
+                    if operational
+                    else {}
+                ),
             },
             "rows": 30,
             "start": plan["start"],
             "end": plan["end"],
             "currency": plan["currency"],
             "asOf": "2026-12-12T00:00:00Z",
-            "source": f"/api/tenants/{tenant_id}/reports/financial?start_date={plan['start']}&end_date={plan['end']}&currency={plan['currency']}",
+            "source": f"/api/tenants/{tenant_id}/reports/{'operations' if operational else 'financial'}?start_date={plan['start']}&end_date={plan['end']}&currency={plan['currency']}",
         }
 
     application.read_report = synthetic_report

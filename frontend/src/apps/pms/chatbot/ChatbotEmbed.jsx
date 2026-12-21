@@ -12,6 +12,7 @@ import {
   workspaceReply,
   workspaceSuggestions,
   writeQuestion,
+  normalizeQuestion,
 } from './workspaceSearch.js'
 import {
   isQuickQuestion,
@@ -96,17 +97,19 @@ export function ChatConversation({
         quiet: true,
       })
       if (mounted.current) {
-        const reply = { ...result.reply }
+        const reply = { ...result.reply, requestId: result.requestId }
         if (
           reply.intent === 'clarify' ||
           (reply.intent === 'documentation' && !reply.sources?.length)
         ) {
-          reply.suggestedQuestions = workspaceQuestionSuggestions(
-            intent.payload.messages.at(-1).content,
-            workspaceContext,
-            workspaceScope,
-            t,
-          )
+          reply.suggestedQuestions = reply.suggestedQuestions?.length
+            ? reply.suggestedQuestions
+            : workspaceQuestionSuggestions(
+                intent.payload.messages.at(-1).content,
+                workspaceContext,
+                workspaceScope,
+                t,
+              )
         }
         setMessages((previous) => [...previous, reply])
         setPending(null)
@@ -125,6 +128,8 @@ export function ChatConversation({
           'chatbot_unconfigured',
           'chatbot_provider_failed',
           'chatbot_invalid_plan',
+          'chatbot_source_unverified',
+          'chatbot_tool_failed',
         ].includes(e.code)
       if (rejected) {
         setPending(null)
@@ -137,10 +142,65 @@ export function ChatConversation({
       if (mounted.current) setBusy(false)
     }
   }
-  function send(event) {
-    event.preventDefault()
+  async function submitQuestion(text, local = false) {
     if (inFlight.current || refreshing || pending || !text.trim()) return
     const ready = workspaceReady(workspaceContext, workspaceScope)
+    // Slot replies ("Tháng trước", "VND") must reach the conversation engine.
+    const lastReply = messages.filter((message) => message.role === 'assistant').at(-1)
+    const question = normalizeQuestion(text)
+    // Free-form input always reaches the semantic planner when AI is available.
+    // Only an explicitly selected workspace shortcut uses the local search path.
+    if (settings?.available && !local) {
+      const intent = {
+        key: crypto.randomUUID(),
+        payload: conversationInput(messages, text, locale),
+      }
+      setMessages((previous) => [...previous, { role: 'user', content: text.trim() }])
+      setText('')
+      setPending(intent)
+      deliver(intent)
+      return
+    }
+    if (
+      !settings?.available &&
+      settings?.calendarAvailable &&
+      (/(?:thang|month)\s*\d/.test(question) || lastReply?.origin === 'calendar')
+    ) {
+      inFlight.current = true
+      setBusy(true)
+      setError('')
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 10000)
+      try {
+        const result = await request('/chatbot/context', {
+          method: 'POST',
+          signal: controller.signal,
+          readOnly: true,
+          quiet: true,
+          body: conversationInput(messages, text, locale),
+        })
+        if (!mounted.current) return
+        if (result.handled) {
+          setMessages((previous) => [
+            ...previous,
+            { role: 'user', content: text.trim() },
+            result.reply,
+          ])
+          setText('')
+          return
+        }
+      } catch (e) {
+        if (mounted.current) {
+          setDenied([401, 403].includes(e.status))
+          setError(controller.signal.aborted ? t('chatbot.timeout') : e.message)
+        }
+        return
+      } finally {
+        clearTimeout(timer)
+        inFlight.current = false
+        if (mounted.current) setBusy(false)
+      }
+    }
     const answer =
       ready && writeQuestion(text)
         ? workspaceReply(t('chatbot.readOnly'), workspaceContext)
@@ -180,9 +240,15 @@ export function ChatConversation({
     setPending(intent)
     deliver(intent)
   }
-  function choose(prompt) {
+  function send(event) {
+    event.preventDefault()
+    submitQuestion(text)
+  }
+  function choose(prompt, local = false) {
+    if (inFlight.current || refreshing || pending) return
     setText(prompt)
     setError('')
+    submitQuestion(prompt, local)
     composer.current?.focus()
   }
   async function refreshData() {
@@ -220,6 +286,9 @@ export function ChatConversation({
           {t('chatbot.newConversation')}
         </button>
       </header>
+      {settings?.available && settings?.plannerVersion && (
+        <p className="pms-chat-status">{t('chatbot.semanticPrivacy')}</p>
+      )}
       <div
         className="pms-chat-messages"
         role="log"
@@ -239,7 +308,7 @@ export function ChatConversation({
                     key={item.key}
                     type="button"
                     disabled={busy || refreshing || Boolean(pending)}
-                    onClick={() => choose(item.text)}
+                    onClick={() => choose(item.text, true)}
                   >
                     {item.text}
                   </button>
@@ -301,7 +370,7 @@ export function ChatConversation({
                     <button
                       type="button"
                       key={question}
-                      disabled={busy || Boolean(pending)}
+                      disabled={busy || refreshing || Boolean(pending)}
                       onClick={() => choose(question)}
                     >
                       {question}
@@ -365,7 +434,12 @@ export function ChatConversation({
           value={text}
           onChange={(event) => setText(event.target.value)}
           maxLength={4000}
-          disabled={busy || refreshing || Boolean(pending) || (!settings?.available && !localReady)}
+          disabled={
+            busy ||
+            refreshing ||
+            Boolean(pending) ||
+            (!settings?.available && !settings?.calendarAvailable && !localReady)
+          }
           placeholder={t('chatbot.placeholder')}
         />
         <button
@@ -375,7 +449,7 @@ export function ChatConversation({
             refreshing ||
             Boolean(pending) ||
             !text.trim() ||
-            (!settings?.available && !localReady)
+            (!settings?.available && !settings?.calendarAvailable && !localReady)
           }
         >
           <Send size={16} aria-hidden="true" />

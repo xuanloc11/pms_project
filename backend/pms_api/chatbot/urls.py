@@ -18,3 +18,6 @@ chatbot.add_url_rule("/config", endpoint="config", view_func=dispatch("config"),
 chatbot.add_url_rule(
     "/messages", endpoint="messages", view_func=dispatch("messages"), methods=["POST"]
 )
+chatbot.add_url_rule(
+    "/context", endpoint="context_preview", view_func=dispatch("context_preview"), methods=["POST"]
+)
