@@ -343,7 +343,7 @@ export default function useMarketingPage(request, pageId) {
         setNotice('Đã áp dụng đề xuất vào bản nháp. Cần xem trước và duyệt lại.')
       }
     })
-  const uploadImage = (file, sectionId) =>
+  const uploadImage = (file, sectionId, itemId) =>
     run(async () => {
       if (
         !file ||
@@ -363,9 +363,17 @@ export default function useMarketingPage(request, pageId) {
         setDocument((previous) => ({
           ...previous,
           brand: sectionId == null ? { ...previous.brand, logoUrl: result.url } : previous.brand,
-          sections: previous.sections.map((section) =>
-            section.id === sectionId ? { ...section, imageUrl: result.url } : section,
-          ),
+          sections: previous.sections.map((section) => {
+            if (section.id !== sectionId) return section
+            if (itemId == null) return { ...section, imageUrl: result.url }
+            if (!section.items) return section
+            return {
+              ...section,
+              items: section.items.map((card) =>
+                card.id === itemId ? { ...card, imageUrl: result.url } : card,
+              ),
+            }
+          }),
         }))
         setNotice(
           sectionId == null
@@ -425,8 +433,14 @@ export function previewImages(html, draft) {
   }
   collect(draft.brand.logoUrl, template.content.querySelector('.brand-logo'))
   for (const item of draft.sections) {
-    if (item.visible && item.imageUrl)
-      collect(item.imageUrl, template.content.getElementById(item.id)?.querySelector('img'))
+    if (!item.visible) continue
+    // Published markup puts the section photo first, followed by card photos in order.
+    const photos = template.content.getElementById(item.id)?.querySelectorAll('img')
+    let index = 0
+    if (item.imageUrl) collect(item.imageUrl, photos?.[index++])
+    for (const card of item.items || []) {
+      if (card.imageUrl) collect(card.imageUrl, photos?.[index++])
+    }
   }
   return images
 }

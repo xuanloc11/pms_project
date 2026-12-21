@@ -1,6 +1,9 @@
-import { LayoutChoices } from './DesignPresets'
+import { LayoutChoices, ItemChoices } from './DesignPresets'
 import { useRef, useState } from 'react'
 import {
+  ArrowLeft,
+  ArrowRight,
+  LayoutGrid,
   ArrowDown,
   ArrowUp,
   Eye,
@@ -53,6 +56,137 @@ function foreground(hex) {
     : '#fff'
 }
 
+function appendCards(items, count = 1) {
+  const next = [...items]
+  for (let i = 0; i < count; i++) {
+    let id
+    do {
+      id = 'item-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36)
+    } while (next.some((card) => card.id === id))
+    next.push({ id, heading: '', body: '', imageUrl: '', imageAlt: '' })
+  }
+  return next
+}
+
+function Cards({ item, editor, patch, name }) {
+  const { items, itemLayout } = item
+  const { busy, images } = editor
+  function move(from, to) {
+    const next = [...items]
+    next.splice(to, 0, ...next.splice(from, 1))
+    patch({ items: next })
+  }
+  return (
+    <div
+      className="hotel-wrap hotel-cards"
+      data-style={itemLayout.style}
+      style={{ '--columns': itemLayout.columns }}
+    >
+      {items.map((card, index) => {
+        const update = (values) =>
+          patch({
+            items: items.map((current) =>
+              current.id === card.id ? { ...current, ...values } : current,
+            ),
+          })
+        const suffix = index + 1 + ' · ' + name
+        const photo = images.get(card.imageUrl)
+        return (
+          <article key={card.id} className="hotel-card">
+            <label className="hotel-card-photo">
+              <input
+                type="file"
+                aria-label={'Ảnh thẻ ' + suffix}
+                disabled={busy || editor.saving}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) editor.uploadImage(file, item.id, card.id)
+                  event.target.value = ''
+                }}
+              />
+              {photo ? (
+                <img src={photo} alt={card.imageAlt} draggable={false} />
+              ) : (
+                <>
+                  <ImagePlus size={18} />
+                  {card.imageUrl ? 'Thay ảnh' : 'Thêm ảnh'}
+                </>
+              )}
+            </label>
+            <div className="hotel-card-copy">
+              {card.imageUrl && (
+                <div className="hotel-card-alt">
+                  <label>
+                    Mô tả ảnh
+                    <input
+                      aria-label={'Mô tả ảnh thẻ ' + suffix}
+                      value={card.imageAlt}
+                      maxLength={240}
+                      disabled={busy}
+                      onChange={(event) => update({ imageAlt: event.target.value })}
+                    />
+                  </label>
+                  <Tool
+                    label={'Gỡ ảnh thẻ ' + suffix}
+                    disabled={busy}
+                    onClick={() => update({ imageUrl: '', imageAlt: '' })}
+                  >
+                    <Trash2 />
+                  </Tool>
+                </div>
+              )}
+              <Text
+                label={'Tiêu đề thẻ ' + suffix}
+                placeholder="Tiêu đề thẻ"
+                styleName="hotel-card-heading"
+                busy={busy}
+                value={card.heading}
+                limit={120}
+                update={(heading) => update({ heading })}
+              />
+              <Text
+                label={'Mô tả ngắn thẻ ' + suffix}
+                placeholder="Mô tả ngắn"
+                styleName="hotel-card-body"
+                busy={busy}
+                value={card.body}
+                limit={1000}
+                update={(body) => update({ body })}
+              />
+              <div className="hotel-card-actions">
+                <Tool
+                  label={'Đưa thẻ ' + (index + 1) + ' sang trái · ' + name}
+                  disabled={busy || !index}
+                  onClick={() => move(index, index - 1)}
+                >
+                  <ArrowLeft />
+                </Tool>
+                <Tool
+                  label={'Đưa thẻ ' + (index + 1) + ' sang phải · ' + name}
+                  disabled={busy || index === items.length - 1}
+                  onClick={() => move(index, index + 1)}
+                >
+                  <ArrowRight />
+                </Tool>
+                <Tool
+                  label={'Xóa thẻ ' + suffix}
+                  disabled={busy}
+                  onClick={() =>
+                    patch({ items: items.filter((current) => current.id !== card.id) })
+                  }
+                >
+                  <Trash2 />
+                </Tool>
+              </div>
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
 function Block({
   item,
   index,
@@ -77,6 +211,13 @@ function Block({
     change({
       sections: sections.map((block) => (block.id === item.id ? { ...block, ...values } : block)),
     })
+  function removeCards() {
+    const next = { ...item }
+    delete next.items
+    delete next.itemLayout
+    change({ sections: sections.map((block) => (block.id === item.id ? next : block)) })
+    setPanel('')
+  }
   const toggle = (key) => setPanel(panel === key ? '' : key)
   const photo = images.get(item.imageUrl)
   const choose = () => file.current.click()
@@ -126,6 +267,21 @@ function Block({
         >
           <PanelsTopLeft /> Bố cục
         </Tool>
+        {!hero && (
+          <Tool
+            label={'Chia cột · ' + name}
+            disabled={busy}
+            aria-expanded={panel === 'items' && !!item.items}
+            onClick={() => {
+              if (!item.items) {
+                patch({ itemLayout: { style: 'grid', columns: 3 }, items: appendCards([], 3) })
+                setPanel('items')
+              } else toggle('items')
+            }}
+          >
+            <LayoutGrid /> Chia cột
+          </Tool>
+        )}
         <Tool
           label={'Ảnh · ' + name}
           disabled={busy}
@@ -173,6 +329,16 @@ function Block({
           event.target.value = ''
         }}
       />
+      {panel === 'items' && item.items && (
+        <ItemChoices
+          item={item}
+          patch={patch}
+          busy={busy}
+          add={() => patch({ items: appendCards(item.items) })}
+          remove={removeCards}
+          close={() => setPanel('')}
+        />
+      )}
       {panel === 'layout' && (
         <LayoutChoices
           item={item}
@@ -330,6 +496,9 @@ function Block({
             </button>
           )}
         </div>
+      )}
+      {item.visible && !!item.items?.length && (
+        <Cards item={item} editor={editor} patch={patch} name={name} />
       )}
       {sections.length < 20 && (
         <div className="hotel-insert">

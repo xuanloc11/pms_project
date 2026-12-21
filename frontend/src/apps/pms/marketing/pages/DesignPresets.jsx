@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Palette } from 'lucide-react'
 
 const palettes = [
@@ -112,6 +113,96 @@ export function LayoutChoices({ item, patch, busy, choose, close }) {
           Thêm ảnh để thấy bố cục
         </button>
       )}
+      <button type="button" className="mk-button" onClick={close}>
+        Xong
+      </button>
+    </div>
+  )
+}
+
+export function ItemChoices({ item, patch, add, remove, busy, close }) {
+  const [confirm, setConfirm] = useState(false)
+  const layout = item.itemLayout
+  const hasContent = item.items.some(
+    ({ heading, body, imageUrl, imageAlt }) => heading || body || imageUrl || imageAlt,
+  )
+  if (confirm)
+    return (
+      <div className="hotel-settings">
+        Bỏ chia cột và xóa tất cả thẻ trong khối “{item.heading}”?
+        <button type="button" className="mk-button" onClick={() => setConfirm(false)}>
+          Hủy
+        </button>
+        <button type="button" className="mk-button mk-danger" disabled={busy} onClick={remove}>
+          Xóa tất cả thẻ
+        </button>
+      </div>
+    )
+  return (
+    <div className="hotel-settings">
+      Kiểu
+      <div className="mk-choices">
+        {Object.entries({ columns: 'Cột', grid: 'Lưới' }).map(([style, label]) => (
+          <button
+            key={style}
+            type="button"
+            className="mk-button"
+            disabled={busy}
+            aria-pressed={layout.style === style}
+            onClick={() => patch({ itemLayout: { ...layout, style } })}
+          >
+            <svg width="56" height="34" viewBox="0 0 56 34" aria-hidden="true">
+              {[1, 20, 39].map((x) => (
+                <g key={x} transform={'translate(' + x + ' 1)'} fill="currentColor">
+                  {style === 'grid' ? (
+                    <>
+                      <rect width="16" height="14" rx="2" opacity=".4" />
+                      <rect y="17" width="16" height="14" rx="2" opacity=".4" />
+                    </>
+                  ) : (
+                    <>
+                      <rect width="16" height="31" rx="2" opacity=".12" />
+                      <path d="M3 7H13 M3 12H13 M3 17H10" stroke="currentColor" />
+                    </>
+                  )}
+                </g>
+              ))}
+            </svg>
+            {label}
+          </button>
+        ))}
+      </div>
+      Số cột
+      <div className="mk-choices">
+        {[2, 3, 4].map((columns) => (
+          <button
+            key={columns}
+            type="button"
+            className="mk-button"
+            disabled={busy}
+            aria-pressed={layout.columns === columns}
+            onClick={() => patch({ itemLayout: { ...layout, columns } })}
+          >
+            {columns}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="mk-button"
+        disabled={busy || item.items.length >= 12}
+        onClick={add}
+      >
+        Thêm thẻ
+      </button>
+      <button
+        type="button"
+        className="mk-button mk-danger"
+        disabled={busy}
+        onClick={() => (hasContent ? setConfirm(true) : remove())}
+      >
+        Bỏ chia cột
+      </button>
       <button type="button" className="mk-button" onClick={close}>
         Xong
       </button>
