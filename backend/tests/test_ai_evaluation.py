@@ -36,8 +36,19 @@ class EvaluationTests(unittest.TestCase):
     @patch("pms_api.ai.responses.complete")
     def test_guide_approval_is_never_implicit(self, complete):
         case = sample("documentation-10.json", 0)
-        complete.return_value = case["expected"], {"total_tokens": 14}
-        self.assertFalse(self.evaluate(case)["grounded"])
+        complete.return_value = (
+            {
+                "intent": "documentation",
+                "topic": case["expected"]["topic"],
+                "tasks": [],
+                "suggestions": [],
+                "question": "",
+            },
+            {"total_tokens": 14},
+        )
+        unapproved = self.evaluate(case)
+        self.assertIs(unapproved["grounded"], False)
+        self.assertEqual(unapproved["answer"]["sources"], [])
         result = self.evaluate(case, guide_digest=guide_digest())
         self.assertTrue(result["grounded"])
         self.assertEqual(result["usage"]["total_tokens"], 14)

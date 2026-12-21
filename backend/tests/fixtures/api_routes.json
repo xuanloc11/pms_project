@@ -1110,6 +1110,14 @@
     ]
   ],
   [
+    "/api/tenants/<tenant_id>/chatbot/context",
+    "chatbot.context_preview",
+    [
+      "OPTIONS",
+      "POST"
+    ]
+  ],
+  [
     "/api/tenants/<tenant_id>/chatbot/messages",
     "chatbot.messages",
     [

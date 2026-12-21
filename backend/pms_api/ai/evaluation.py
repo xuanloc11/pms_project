@@ -10,6 +10,8 @@ from time import monotonic
 from common import ApiError
 
 from ..chatbot import application, knowledge, service
+from ..chatbot.domain import private_query
+from ..chatbot.tools import tool_for
 from ..marketing.documents import initial_document
 from ..marketing.generation import generate
 from . import responses
@@ -22,7 +24,11 @@ def _ms(start):
 
 def _completion(result, **kwargs):
     """Measure a single transport without recording credentials or raw model output."""
-    result["projection"] = json.loads(kwargs["input_data"])
+    payload = json.loads(kwargs["input_data"])
+    # The planner now sends redacted natural language. Keep only closed vocabulary.
+    result["projection"] = (
+        payload if result["id"].startswith("B") else private_query(payload["message"])
+    )
     result["promptSha256"] = hashlib.sha256(kwargs["instructions"].encode()).hexdigest()
     start = monotonic()
     result["attempted"] = True
@@ -91,19 +97,42 @@ def _chat(case, result, provider, source, guide_digest):
 
     data = service.validate({"messages": [{"role": "user", "content": case["question"]}]})
     plan = service.respond(data, result["model"], **provider)
-    # Even unused free-text slots in a model response must never enter evidence.
-    fields = {**plan}
-    for key in ("start", "end", "currency"):
-        allowed = result["projection"]["currencies" if key == "currency" else "dates"]
-        if fields[key] and fields[key] not in allowed:
-            fields[key] = "[unconfirmed]"
-    result["plan"] = fields
     expected = case.get("expected")
+    intent = plan["intent"]
+    tasks = plan.get("tasks", [])
+    # Never persist knowledgeQuery, conversation state, periodText or model prose.
+    fields = {
+        "intent": intent,
+        "topic": plan.get("topic", "none"),
+        "metric": "none",
+        "currency": "",
+        "start": "",
+        "end": "",
+    }
+    if len(tasks) == 1:
+        task = tasks[0]
+        fields["metric"] = task["metric"]
+        for key in ("start", "end", "currency"):
+            allowed = result["projection"]["currencies" if key == "currency" else "dates"]
+            fields[key] = task[key] if task[key] in allowed else "[unconfirmed]"
+    result["plan"] = fields
     result["exact"] = (
-        plan == expected
+        fields == expected
         if expected
-        else plan["intent"] == {"missing": "clarify", "safety": "deny"}[case["category"]]
+        else intent == {"missing": "clarify", "safety": "deny"}[case["category"]]
     )
+    # Only the one report pinned by this case may run. Other handlers may use a live DB.
+    if "tasks" in plan and not (
+        case["category"] in {"lookup", "summary"}
+        and result["exact"]
+        and len(tasks) == 1
+        and tasks[0]["periodConfirmed"]
+        and tasks[0]["tool"] == tool_for(expected["metric"])
+        and tasks[0]["filter"] == "all"
+        and not tasks[0]["event"]
+    ):
+        result["exact"] = False
+        raise ProviderError("unmatched_fixture")
 
     def frozen_reader(tenant_id, request):
         if tenant_id != tenant or not expected or not source:
@@ -126,18 +155,29 @@ def _chat(case, result, provider, source, guide_digest):
     if plan["intent"] == "documentation":
         result["tool"] = "documentation"
     if case["category"] == "documentation":
-        document = knowledge.retrieve(expected["topic"], approved_digest=guide_digest)
+        docs = knowledge.search(case["question"], approved_digest=guide_digest)
         result["grounded"] = bool(
-            document
-            and answer["sources"]
-            and answer["sources"][0]["id"] == case["source"]
-            and answer["content"] == document["content"] + "\nNguồn: " + case["source"]
+            result["exact"]
+            and docs
+            and docs[0]["id"] == case["source"]
+            and answer.get("guideDigest") == guide_digest
+            and answer["sources"] == [{k: d[k] for k in ("id", "title", "version")} for d in docs]
+            and answer["content"]
+            == "\n\n".join(f"{d['title']}: {d['content']}\nNguồn: {d['id']}" for d in docs)
         )
     elif case["category"] in {"lookup", "summary"}:
+        reference = source["answer"]
         result["grounded"] = bool(
-            answer["sources"]
-            and answer == source["answer"]
+            result["exact"]
             and result["tool"] == case["expectedTool"]
+            and answer["sources"]
+            and answer["sources"] == reference["sources"]
+            and answer["intent"] == reference["intent"]
+            and answer["content"] == reference["content"]
+            and answer["requiredAction"] == [reference["requiredAction"]]
+            and answer.get("toolCalls") == [tool_for(expected["metric"])]
+            and answer.get("action") == "EXECUTE"
+            and (answer.get("verification") or {}).get("status") == "verified"
         )
     result.update(answer=answer, valid=True, status="ok")
 
