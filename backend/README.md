@@ -735,3 +735,77 @@ có đủ core + chatbot + marketing, role runtime và smoke check; sinh từ ch
 migration/installer, đã kiểm chứng trên PostgreSQL18.7 tạm và đối chiếu với
 đường migration online. Dùng database test mới khi áp dụng trên máy của bạn.
 Hai lệnh installer AI vẫn cần chạy sau core migration đối với database hiện có.
+
+### Đo tải M06
+
+Chạy từ `backend` trong venv Python 3.14 đã cài requirements như trên. Trên
+staging Linux riêng 4 vCPU, 8 GiB, dùng tài khoản thường có PostgreSQL 18 trong
+PATH, checkout đúng SHA cần đo và thư mục cluster mới. Không dùng database thật.
+Ở terminal thứ nhất chạy lần lượt
+
+```sh
+python scripts/local_postgres.py start --port 15433
+python scripts/load_seed.py seed
+python scripts/load_seed.py gunicorn
+```
+
+Server dùng cấu hình Gunicorn của repo (2 worker gthread × 4 luồng), chỉ bind
+127.0.0.1:18006, APP_ENV=development cho cookie HTTP nội bộ. Trên Windows thay
+`gunicorn` bằng `serve` để chạy thử bằng Werkzeug đa luồng. Ở terminal thứ hai
+
+```sh
+python scripts/load_test.py --server gunicorn-2x4 --sessions 20 --seconds 600
+```
+
+Windows bỏ `--server gunicorn-2x4`. Chạy thử ngắn với `--seconds 60 --output
+.test-results/m06-<sha7>/short` (thay SHA thực tế). Mỗi lượt ghi
+`M06-load.json` và `requests.jsonl` vào thư mục chỉ định, mặc định
+`.test-results/m06-<sha7>/`. Lưu cả hai tệp riêng cho từng lượt, không commit.
+Importer hiện chưa có M06. Máy đo và server cần cùng host để đối chiếu CPU/RAM.
+Thông số server do người vận hành khai báo. Lượt Windows chỉ để thử runner.
+
+Seed chỉ tạo mới `pms_test_load` trên cluster loopback do `local_postgres.py`
+quản lý, dùng cổng đã lưu (mặc định 15432). Dùng
+`--database pms_test_full` cho cả seed và server và
+`--fixture .local-postgres/pms_test_full.json` cho runner để đo lại từ đầu.
+Seed mặc định 606, ngày mốc hôm nay theo giờ Việt Nam (có thể đặt `--anchor YYYY-MM-DD`).
+Mỗi khách sạn có 50 phòng, 10.000 lượt ở đã trả đủ tiền trong 200 đêm trước mốc.
+Mật khẩu ngẫu nhiên nằm trong fixture riêng, không đưa vào artifact. Đo cùng ngày
+với seed để nhận phòng được. Khi đo từ xa cần HTTPS, `--target https://HOST`
+và `--confirm-remote-target HOST`, chuyển fixture qua kênh bảo mật. Runner
+không tự seed. Chỉ dùng môi trường thử nghiệm đã được phép ghi dữ liệu.
+
+20 phiên đăng nhập trước khi bấm giờ. 16 lễ tân lặp tìm phòng, tạo, sửa, nhận,
+thanh toán, trả và dọn phòng. 2 kế toán luân phiên báo cáo tài chính và vận hành
+31 ngày. 2 chủ khách sạn luân phiên báo cáo và thao tác lễ tân, mở workspace
+một lần. Nghỉ 300 ms sau mỗi vòng, hoàn thành giao dịch đang chạy khi hết giờ.
+Tỷ lệ request thực tế phụ thuộc độ trễ, xem `groups`. Phân vị dùng nearest rank,
+gồm cả request thất bại. Đăng nhập có nhóm riêng và tính trong tỷ lệ lỗi chung.
+HTTP 409 được đếm riêng, 5xx và lỗi mạng tính lỗi kỹ thuật. Kiểm tra cả phản hồi
+ngoài dự kiến trước khi dùng kết quả.
+Nếu lỗi kỹ thuật khi ghi, runner thử lại sau 500 ms với cùng Idempotency-Key đến hết giờ. Mỗi lần thử được tính riêng.
+
+#### Mô phỏng hai worker trên Windows
+
+Sau khi seed, chạy mỗi lệnh sau ở một terminal riêng trong cùng venv. Dùng cùng
+`--database` cho hai worker nếu đã đổi tên DB, và chọn đúng `--fixture` cho runner.
+
+```sh
+python scripts/load_seed.py worker --worker 1
+python scripts/load_seed.py worker --worker 2
+python scripts/load_test.py --server windows-2x4 --seconds 600 --sessions 20
+```
+
+Hai tiến trình Werkzeug trên 127.0.0.1 cổng 18006 và 18007 dùng cùng app factory,
+mỗi tiến trình có 4 luồng và pool riêng 5+5, timeout pool 5 giây, kết nối 3 giây.
+Mỗi phiên giữ nguyên cookie và cổng. Dư tải chờ ở socket. Khác Gunicorn ở việc
+chia cổng cố định, thiếu master giám sát worker, không giữ kết nối HTTP và dùng
+timeout socket 30 giây thay cho cơ chế kiểm tra worker của Gunicorn. Vẫn dùng
+APP_ENV=development, không mô phỏng proxy, TLS hay giới hạn phần cứng staging.
+
+`serverTiming` tổng hợp trung bình theo endpoint từ `requests.jsonl`. `appMs` tính
+từ lúc vào WSGI tới khi trả header. `checkoutMs` gồm chờ pool, kết nối và pre-ping.
+`sqlMs` đo thời gian thực thi cursor, gồm giao tiếp với DB và chờ khóa. `otherAppMs`
+là phần còn lại trong app, gồm ORM, Python và chờ lập lịch. `cpuMs` là CPU của
+luồng, có chồng lấn với các pha trên. `outsideMs` gồm xếp hàng, truyền dữ liệu,
+teardown và chi phí client. Không coi toàn bộ phần này là thời gian chờ socket.
