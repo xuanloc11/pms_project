@@ -16,7 +16,7 @@ import types
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from flask import Flask, g
 from sqlalchemy import event
@@ -39,8 +39,13 @@ sys.modules["pms_api.audit_ip"] = ip_fixture
 from common import ApiError  # noqa: E402
 from pms_api import core_models, security  # noqa: E402
 from pms_api.extensions import db  # noqa: E402
-from pms_api.marketing import application, generation  # noqa: E402
-from pms_api.marketing.documents import CHECKLIST, initial_document, validate_document  # noqa: E402
+from pms_api.marketing import application, assets, generation  # noqa: E402
+from pms_api.marketing.documents import (  # noqa: E402
+    CHECKLIST,
+    initial_document,
+    publish_errors,
+    validate_document,
+)
 from pms_api.marketing.models import (  # noqa: E402
     MarketingGeneration,
     MarketingPublication,
@@ -730,6 +735,121 @@ class MarketingTests(unittest.TestCase):
         self.assertEqual(document["sections"][0]["imageUrl"], "")
         self.assertEqual(document["sections"][0]["layout"], "left")
         self.assertEqual(usage["total_tokens"], 50)
+
+
+class MarketingCardTests(unittest.TestCase):
+    def setUp(self):
+        self.page = initial_document("Hotel")
+        self.page["sections"] = self.page["sections"][:2]
+        self.page["cta"]["url"] = "https://example.com"
+        self.section = self.page["sections"][1]
+        self.card = dict(id="item-a", heading="Pool", body="Manual copy", imageUrl="", imageAlt="")
+        self.section.update(items=[self.card], itemLayout={"style": "grid", "columns": 3})
+
+    def test_valid_layouts_and_legacy_document(self):
+        for style in ("columns", "grid"):
+            for columns in (2, 3, 4):
+                self.section["itemLayout"].update(style=style, columns=columns)
+                self.assertEqual(validate_document(self.page), self.page)
+        self.section["items"] = []
+        self.assertEqual(validate_document(self.page), self.page)
+        del self.section["items"], self.section["itemLayout"]
+        self.assertEqual(validate_document(self.page), self.page)
+        html, _ = render_page(self.page, "")
+        self.assertNotIn('<ul class="items ', html)
+
+    def test_invalid_cards(self):
+        layout = self.section["itemLayout"]
+        cases = [
+            {"items": []},
+            {"itemLayout": layout},
+            {"items": None, "itemLayout": layout},
+            {"items": [self.card] * 2, "itemLayout": layout},
+            {"items": [dict(self.card, id=f"a-{i}") for i in range(13)], "itemLayout": layout},
+            {"items": [{}], "itemLayout": layout},
+        ]
+        for change in (
+            {"style": "other"},
+            {"extra": 1},
+            *({"columns": n} for n in (1, 5, True, "3", 3.0)),
+        ):
+            cases.append({"items": [], "itemLayout": layout | change})
+        for change in (
+            {"id": "Bad!"},
+            {"id": "x" * 61},
+            {"extra": 1},
+            {"heading": "a" * 121},
+            {"body": "a" * 1001},
+            {"body": "a\x00b"},
+            {"imageAlt": "x" * 241},
+            {"imageUrl": "javascript:alert(1)"},
+        ):
+            cases.append({"items": [self.card | change], "itemLayout": layout})
+        for case in cases:
+            with self.subTest(case=case), self.assertRaises(ApiError) as caught:
+                doc = initial_document("Hotel")
+                doc["sections"][1].update(case)
+                validate_document(doc)
+            self.assertEqual(caught.exception.code, "invalid_marketing_document")
+        self.page["sections"][0].update(items=[], itemLayout=layout)
+        with self.assertRaises(ApiError):
+            validate_document(self.page)
+
+    def test_publish_cards(self):
+        self.page["seo"]["description"] = "Hotel"
+        self.assertEqual(publish_errors(self.page), [])
+        self.card.update(heading="", imageUrl="https://example.com/a.jpg")
+        heading = self.section["heading"]
+        self.assertEqual(
+            publish_errors(validate_document(self.page)),
+            [
+                f"Bổ sung tiêu đề thẻ trong khối {heading}.",
+                f"Tải ảnh thẻ lên cho khối {heading} để cố định ảnh trong bản xuất bản.",
+                f"Bổ sung mô tả ảnh thẻ trong khối {heading}.",
+            ],
+        )
+        self.section["visible"] = False
+        self.assertEqual(publish_errors(self.page), [])
+
+    def test_render_cards(self):
+        self.card.update(
+            heading="<script>title", body="<script>body", imageUrl="https://example.com/a.jpg"
+        )
+        resolve = Mock(return_value="resolved")
+        for style in ("columns", "grid"):
+            self.section["itemLayout"]["style"] = style
+            html, _ = render_page(self.page, "", image_resolver=resolve)
+            self.assertIn(f'<ul class="items items-{style}" style="--cols: 3">', html)
+            self.assertIn("<h3>&lt;script&gt;title</h3>", html)
+            self.assertIn('<p class="item-body">&lt;script&gt;body</p>', html)
+            self.assertIn('src="resolved"', html)
+            resolve.assert_called_once_with(self.card["imageUrl"])
+            resolve.reset_mock()
+        self.section["visible"] = False
+        render_page(self.page, "", image_resolver=resolve)
+        resolve.assert_not_called()
+
+    def test_asset_scope(self):
+        self.card["imageUrl"] = (
+            "/api/tenants/hotel-b/marketing/assets/00000000-0000-0000-0000-000000000000"
+        )
+        with self.assertRaises(ApiError) as caught:
+            assets.validate_assets("hotel-a", self.page)
+        self.assertEqual(caught.exception.code, "marketing_asset_scope")
+
+    def test_generation_keeps_manual_cards(self):
+        generated = initial_document("Hotel")
+        generated["sections"][1]["body"] = generated["sections"][0]["body"]
+        for target in (None, self.section["id"]):
+            result, _ = generation.generate(
+                {"document": self.page, "model": "test", "sectionId": target},
+                api_key="fake",
+                completion=Mock(return_value=(generated, {})),
+            )
+            section = result["sections"][1]
+            self.assertEqual(section["body"], generated["sections"][1]["body"])
+            for key in ("items", "itemLayout"):
+                self.assertEqual(section[key], self.section[key])
 
 
 if __name__ == "__main__":

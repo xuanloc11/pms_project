@@ -123,5 +123,6 @@ def validate_assets(tenant_id, document):
     if document["brand"].get("logoUrl"):
         resolve(document["brand"]["logoUrl"])
     for section in document["sections"]:
-        if section["imageUrl"]:
-            resolve(section["imageUrl"])
+        for content in (section, *section.get("items", [])):
+            if content["imageUrl"]:
+                resolve(content["imageUrl"])

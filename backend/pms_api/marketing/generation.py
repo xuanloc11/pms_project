@@ -197,12 +197,6 @@ def generate(snapshot, *, api_key=None, completion=None):
             else:
                 # Alt text is public business copy too; keep its approved description.
                 section["imageAlt"] = original_images[section["imageUrl"]]
-        # Visual choices belong to the editor, including after a section rewrite.
-        layouts = {s["id"]: s["layout"] for s in original["sections"] if "layout" in s}
-        for section in document["sections"]:
-            section.pop("layout", None)
-            if section["id"] in layouts:
-                section["layout"] = layouts[section["id"]]
         target = snapshot.get("sectionId")
         if target:
             changed = next((s for s in document["sections"] if s["id"] == target), None)
@@ -216,7 +210,16 @@ def generate(snapshot, *, api_key=None, completion=None):
             document["sections"] = [
                 changed if s["id"] == target else s for s in document["sections"]
             ]
-        return (validate_document(ground_copy(document, snapshot)), usage)
+        document = ground_copy(document, snapshot)
+        # Restore editor-owned content after both full-page and single-section rewrites.
+        originals = {s["id"]: s for s in original["sections"]}
+        for section in document["sections"]:
+            before = originals.get(section["id"], {})
+            for field in ("layout", "items", "itemLayout"):
+                section.pop(field, None)
+                if field in before:
+                    section[field] = before[field]
+        return (validate_document(document), usage)
     except ValueError, KeyError, TypeError, ApiError:
         raise ProviderError("invalid_ai_document") from None
 

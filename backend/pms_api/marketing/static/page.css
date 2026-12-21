@@ -7,7 +7,7 @@
 .layout-wide .with-image, .layout-background .with-image { grid-template-columns: 1fr }
 .layout-wide .wrap { width: min(1440px, 100% - 32px) }
 @media(min-width:761px) {
-  .layout-left .with-image img { order: -1 }
+  .layout-left .with-image > img { order: -1 }
 }
 .layout-background { position: relative; isolation: isolate }
 .layout-background .backdrop {
@@ -21,3 +21,36 @@
 /* Public names and menu labels may be long, unbroken booking references. */
 .wrap { overflow-wrap: anywhere }
 .header nav, .header nav a, .section-inner > * { min-width: 0; max-width: 100% }
+
+.items {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 24px; margin: 0; padding: 0; list-style: none;
+}
+.item { min-width: 0 }
+.item img { aspect-ratio: 16 / 9 }
+.item h3 { margin: 0; font-size: 20px; line-height: 1.35 }
+.item img + * { margin-top: 16px }
+.item-body { white-space: pre-line }
+.item h3 + .item-body { margin-top: 8px }
+.items-grid .item {
+  overflow: hidden; border: 1px solid color-mix(in srgb, var(--page-accent) 20%, transparent);
+  background: var(--page-soft); border-radius: 12px; padding-bottom: 20px;
+}
+.items-grid img { border-radius: 0 }
+.items-grid :is(h3, p) { padding-inline: 20px }
+.items-grid .item > :first-child:not(img) { padding-top: 20px }
+.layout-background .with-image .items-grid .item {
+  background: rgb(7 20 32 / 65%); border-color: rgb(255 255 255 / 35%);
+}
+/* Clip the divider before the first column of each wrapped row. */
+.items-columns { overflow: hidden; column-gap: 40px }
+.items-columns .item { position: relative }
+.items-columns .item::before {
+  content: ""; position: absolute; inset: 0 auto 0 -20px; border-left: 1px solid; opacity: .3;
+}
+@media(max-width:1024px) {
+  .items { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media(max-width:760px) {
+  .items { grid-template-columns: minmax(0, 1fr) }
+}
