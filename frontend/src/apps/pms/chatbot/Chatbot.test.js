@@ -135,6 +135,66 @@ test('conversation sends user input once and renders the answer as inert text', 
   })
 })
 
+test('server clarification buttons send immediately and preserve conversation', async () => {
+  await withChatDom(async ({ React, act, load, mount, click, window }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const sent = []
+    const request = async (path, options) => {
+      if (path.endsWith('/config')) return { available: true }
+      sent.push(options.body)
+      return {
+        requestId: `request-${sent.length}`,
+        reply:
+          sent.length === 1
+            ? {
+                role: 'assistant',
+                intent: 'clarify',
+                action: 'CLARIFY',
+                content: 'Chọn kỳ báo cáo',
+                suggestedQuestions: ['Tháng trước'],
+              }
+            : {
+                role: 'assistant',
+                intent: 'lookup',
+                action: 'EXECUTE',
+                content: 'Doanh thu đã kiểm chứng',
+              },
+      }
+    }
+    const mounted = await mount(React.createElement(ChatConversation, { request }))
+    const textarea = mounted.container.querySelector('textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+        textarea,
+        'Doanh thu bao nhiêu?',
+      )
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await click(mounted.container.querySelector('button[type="submit"]'))
+    const suggestion = [...mounted.container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Tháng trước',
+    )
+    assert.ok(suggestion)
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+        textarea,
+        'Unsent draft',
+      )
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await click(suggestion)
+    assert.equal(textarea.value, '')
+    assert.equal(sent.length, 2)
+    assert.equal(sent[1].previousRequestId, 'request-1')
+    assert.equal(mounted.container.querySelectorAll('.is-user').length, 2)
+    assert.deepEqual(
+      sent[1].messages.map((message) => message.content),
+      ['Doanh thu bao nhiêu?', 'Chọn kỳ báo cáo', 'Tháng trước'],
+    )
+    assert.match(mounted.container.textContent, /Doanh thu đã kiểm chứng/)
+  })
+})
+
 test('checking a failed request preserves its intent and does not append the user message twice', async () => {
   await withChatDom(async ({ React, act, load, mount, click, window }) => {
     const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
@@ -182,6 +242,55 @@ test('an unconfigured assistant disables sending and never fabricates a response
   })
 })
 
+test('month-year clarification works without an AI key and keeps user confirmation history', async () => {
+  await withChatDom(async ({ React, act, load, mount, click, window }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const calls = []
+    const request = async (path, options) => {
+      if (path.endsWith('/config'))
+        return { available: false, calendarAvailable: true, state: 'unconfigured' }
+      calls.push({ path, body: options.body })
+      return {
+        handled: true,
+        reply: {
+          role: 'assistant',
+          origin: 'calendar',
+          intent: 'clarify',
+          action: 'CLARIFY',
+          content:
+            calls.length === 1
+              ? 'Bạn đang muốn hỏi là tháng 12 năm 2026?'
+              : 'Bạn muốn xem chỉ số nào?',
+          suggestedQuestions: calls.length === 1 ? ['Tháng 12 năm 2026'] : [],
+        },
+      }
+    }
+    const view = await mount(React.createElement(ChatConversation, { request }))
+    const textarea = view.container.querySelector('textarea')
+    assert.equal(textarea.disabled, false)
+    async function type(value) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+          textarea,
+          value,
+        )
+        textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    }
+    await type('tháng 12')
+    await click(view.container.querySelector('button[type="submit"]'))
+    assert.match(view.container.textContent, /Bạn đang muốn hỏi là tháng 12 năm 2026/)
+    await click(view.container.querySelector('.pms-chat-rephrases button'))
+    assert.equal(calls.length, 2)
+    assert.ok(calls.every((call) => call.path === '/chatbot/context'))
+    assert.deepEqual(
+      calls[1].body.messages.map((message) => message.content),
+      ['tháng 12', 'Bạn đang muốn hỏi là tháng 12 năm 2026?', 'Tháng 12 năm 2026'],
+    )
+    assert.match(view.container.textContent, /Bạn muốn xem chỉ số nào/)
+  })
+})
+
 test('workspace suggestion renders a sourced answer without a provider request even when AI is unconfigured', async () => {
   await withChatDom(async ({ React, load, mount, click }) => {
     const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
@@ -215,7 +324,6 @@ test('workspace suggestion renders a sourced answer without a provider request e
         (b) => b.textContent === 'Có bao nhiêu phòng?',
       ),
     )
-    await click(mounted.container.querySelector('button[type="submit"]'))
     assert.match(
       mounted.container.querySelector('.is-assistant').textContent,
       /Có 3 phòng đang hoạt động/,
@@ -265,7 +373,48 @@ test('report replies hide old source lines and show the source retrieval time', 
   })
 })
 
-test('unmatched workspace queries offer an editable question without a provider call', async () => {
+test('free business phrasing uses AI and server references preserve memory for short followups', async () => {
+  await withChatDom(async ({ React, act, load, mount, click, window }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const calls = []
+    const request = async (path, options) => {
+      if (path.endsWith('/config'))
+        return { available: true, plannerVersion: 1, calendarAvailable: true }
+      calls.push({ path, options })
+      return {
+        requestId: `context-${calls.length}`,
+        reply: {
+          role: 'assistant',
+          intent: 'clarify',
+          action: 'CLARIFY',
+          content:
+            calls.length === 1
+              ? 'Bạn muốn xem việc dọn phòng trong ngày nào?'
+              : 'Bạn muốn lọc trạng thái nào?',
+        },
+      }
+    }
+    const view = await mount(React.createElement(ChatConversation, { request }))
+    const input = view.container.querySelector('textarea')
+    for (const text of ['Đội dọn dẹp còn những việc gì cần làm?', 'Ngày mai']) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
+          input,
+          text,
+        )
+        input.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+      await click(view.container.querySelector('button[type="submit"]'))
+    }
+    assert.ok(calls.every((call) => call.path === '/chatbot/messages'))
+    assert.equal(calls[1].options.body.previousRequestId, 'context-1')
+    assert.equal(calls[1].options.body.messages.at(-1).content, 'Ngày mai')
+    assert.notEqual(calls[0].options.intent, calls[1].options.intent)
+    assert.match(view.container.textContent, /Bạn muốn lọc trạng thái nào/)
+  })
+})
+
+test('unmatched workspace queries offer a question that answers on click without a provider call', async () => {
   await withChatDom(async ({ React, act, load, mount, click, window }) => {
     const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
     const calls = [],
@@ -298,8 +447,7 @@ test('unmatched workspace queries offer an editable question without a provider 
     await click(view.container.querySelector('button[type="submit"]'))
     assert.match(view.container.querySelector('.is-assistant').textContent, /Chưa tìm thấy/)
     await click(view.container.querySelector('.pms-chat-rephrases button'))
-    assert.equal(textarea.value, 'Danh sách phòng và tình trạng?')
-    await click(view.container.querySelector('button[type="submit"]'))
+    assert.equal(textarea.value, '')
     assert.match(
       [...view.container.querySelectorAll('.is-assistant')].at(-1).textContent,
       /101.*Sạch/,
