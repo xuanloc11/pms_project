@@ -2,8 +2,10 @@
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from .knowledge import retrieve
-from .tools import read_report
+from common import ApiError
+
+from .knowledge import retrieve, search
+from .tools import TOOL_REGISTRY, read_availability, read_operational, read_report, tool_for
 
 LABELS = {
     "roomRevenue": "Doanh thu phòng đã phục vụ",
@@ -21,31 +23,138 @@ LABELS = {
 
 
 def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
+    if "tasks" in plan:
+        return resolve_tasks(tenant_id, plan, report_reader=report_reader)
     intent = plan["intent"]
-    envelope = {"intent": intent, "sources": [], "requiredAction": None}
+    envelope = {"intent": intent, "sources": [], "requiredAction": None, "action": "RESPOND"}
     if intent == "deny":
+        if plan.get("permissionDenied"):
+            raise ApiError(403, "forbidden", "Bạn không có quyền sử dụng nguồn dữ liệu này.")
         return {
             **envelope,
             "content": "Trợ lý chỉ đọc dữ liệu khách sạn đang đăng nhập theo quyền. Không thay đổi nghiệp vụ, truy cập khách sạn khác hoặc chạy SQL.",
         }
+    if intent == "unsupported":
+        return {
+            **envelope,
+            "content": plan.get("content")
+            or "Chưa có công cụ phù hợp để trả lời yêu cầu này. Bạn muốn hỏi về báo cáo, đặt phòng, phòng trống, tình trạng phòng, buồng phòng hay hướng dẫn nghiệp vụ?",
+            "suggestedQuestions": plan.get("suggestedQuestions", []),
+        }
     if intent == "documentation":
-        doc = retrieve(plan["topic"], approved_digest=guide_digest)
-        if not doc:
+        docs = (
+            search(plan["knowledgeQuery"], approved_digest=guide_digest)
+            if plan.get("knowledgeQuery")
+            else [doc]
+            if (doc := retrieve(plan["topic"], approved_digest=guide_digest))
+            else []
+        )
+        if not docs:
             return {
                 **envelope,
                 "content": "Chưa có tài liệu được duyệt cho câu hỏi này. Vui lòng chọn một nghiệp vụ cụ thể.",
             }
         return {
             **envelope,
-            "content": doc["content"] + f"\nNguồn: {doc['id']}",
-            "sources": [{k: doc[k] for k in ("id", "title", "version")}],
+            "content": "\n\n".join(
+                f"{doc['title']}: {doc['content']}\nNguồn: {doc['id']}" for doc in docs
+            ),
+            "sources": [{k: doc[k] for k in ("id", "title", "version")} for doc in docs],
             "guideDigest": guide_digest,
+            "verification": {
+                "status": "verified",
+                "checks": ["approved_document_digest", "exact_excerpts"],
+            },
         }
     if intent == "clarify":
+        missing = plan.get("missingParameters", ["metric", "period", "currency"])
+        if "periodYear" in missing:
+            proposed = plan["proposedPeriod"]
+            month, year = proposed["month"], proposed["year"]
+            return {
+                **envelope,
+                "action": "CLARIFY",
+                "missingParameters": missing,
+                "proposedPeriod": proposed,
+                "content": f"Bạn đang muốn hỏi là tháng {month} năm {year}? Vui lòng xác nhận hoặc cho biết năm khác."
+                if year
+                else f"Bạn muốn hỏi tháng {month} năm nào?",
+                "suggestedQuestions": [f"Tháng {month} năm {year}", "Không, tôi muốn năm khác"]
+                if year
+                else [],
+            }
+        if plan.get("content"):
+            return {
+                **envelope,
+                "action": "CLARIFY",
+                "content": plan["content"],
+                "missingParameters": missing,
+                "suggestedQuestions": plan.get("suggestedQuestions", []),
+            }
+        prompts = {
+            "scope": "Câu hỏi nằm ngoài phạm vi dữ liệu và tài liệu PMS hiện hỗ trợ. Bạn có thể hỏi doanh thu, công suất đặt phòng, booking, thu/hoàn tiền, phòng trống hoặc hướng dẫn nghiệp vụ.",
+            "metric": "Bạn muốn xem doanh thu, thu/hoàn tiền, công suất đặt phòng, booking hay phòng trống?",
+            "period": "Bạn muốn xem kỳ nào? Có thể chọn hôm nay, tuần này, tháng này, tháng trước hoặc hai ngày YYYY-MM-DD (ngày kết thúc không bao gồm). Mỗi kỳ tối đa 31 ngày.",
+            "currency": "Bạn muốn xem bằng một tiền tệ nào, ví dụ VND hoặc USD? Không cộng các đồng tiền.",
+            "baseline": "Bạn muốn lấy kỳ nào làm kỳ gốc để so sánh với tháng trước?",
+            "comparisonPeriod": "Bạn muốn so sánh với kỳ nào: tháng trước hay kỳ trước?",
+            "unsupportedFilter": "Công cụ hiện hỗ trợ số liệu tổng hợp toàn khách sạn, chưa hỗ trợ bộ lọc/kênh hoặc chỉ số bạn vừa yêu cầu. Vui lòng chọn một câu hỏi tổng hợp.",
+            "unsupportedComparison": "So sánh hiện hỗ trợ báo cáo doanh thu, thu/hoàn tiền và vận hành. Với phòng trống, vui lòng chọn một khoảng ngày.",
+        }
+        suggestions = (
+            [
+                "Doanh thu bao nhiêu?",
+                "Công suất đặt phòng thế nào?",
+                "Hôm nay còn bao nhiêu phòng trống?",
+            ]
+            if "metric" in missing or "unsupportedFilter" in missing or "scope" in missing
+            else ["Tháng này", "Tháng trước", "Tuần này"]
+            if "period" in missing or "baseline" in missing
+            else ["VND", "USD"]
+            if "currency" in missing
+            else ["So sánh với tháng trước", "So sánh với kỳ trước"]
+        )
         return {
             **envelope,
-            "content": "Vui lòng nêu chỉ số, hai ngày dạng YYYY-MM-DD (ngày kết thúc không bao gồm) và một tiền tệ, ví dụ VND. Mỗi kỳ tối đa 31 ngày. Không nhập thông tin định danh khách.",
+            "action": "CLARIFY",
+            "missingParameters": missing,
+            "suggestedQuestions": suggestions,
+            "content": "\n".join(prompts[key] for key in missing if key in prompts)
+            or "Câu hỏi chưa đủ rõ hoặc ngoài phạm vi hỗ trợ. Vui lòng chọn một nghiệp vụ PMS; không nhập thông tin định danh khách.",
         }
+    if plan["metric"] == "availability":
+        report = read_availability(tenant_id, plan)
+        return {
+            **envelope,
+            "action": "EXECUTE",
+            "requiredAction": "rooms.view",
+            "toolCalls": ["rooms.availability"],
+            "content": "\n".join(
+                f"Ngày {day}: có thể bán {count} phòng."
+                for day, count in sorted(report["days"].items())
+            )
+            or "Nguồn tồn phòng chưa có dữ liệu cho khoảng ngày này.",
+            "sources": [
+                {
+                    "source": report["source"],
+                    "start": plan["start"],
+                    "end": plan["end"],
+                    "asOf": report["asOf"],
+                }
+            ],
+            "verification": {
+                "status": "verified",
+                "checks": ["authorized_service", "daily_inventory_with_stop_sell"],
+            },
+        }
+    if intent == "compare":
+        return compare(tenant_id, plan, report_reader=report_reader)
+    tool = tool_for(plan["metric"])
+    if tool is None:
+        raise ApiError(503, "chatbot_invalid_plan", "Chưa có công cụ phù hợp với câu hỏi.")
+    envelope.update(
+        action="EXECUTE", toolCalls=[tool], requiredAction=TOOL_REGISTRY[tool]["permission"]
+    )
     report = (report_reader or read_report)(tenant_id, plan)
     keys = (
         ("cashReceived", "cashRefunded", "netReceipts")
@@ -65,6 +174,7 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
             "content": "Nguồn báo cáo chưa đủ dữ liệu để kết luận.",
             "requiredAction": "reports.view",
         }
+    verify_report(tenant_id, plan, report)
     if plan["metric"] == "occupancy" and values.get("reservedOccupancyPercent") in (
         None,
         "unknown",
@@ -102,6 +212,221 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
         "content": "\n".join(lines),
         "sources": [{k: report[k] for k in ("source", "start", "end", "currency", "asOf")}],
         "requiredAction": "reports.view",
+        "verification": {
+            "status": "verified",
+            "checks": [
+                "source_scope",
+                "period_currency",
+                "finite_decimals",
+                "accounting_identities",
+            ],
+        },
+    }
+
+
+def resolve_tasks(tenant_id, plan, *, report_reader=None):
+    """Execute a validated bounded plan; no partial answer on permission/tool failure."""
+    tasks = plan["tasks"]
+    if not 1 <= len(tasks) <= 3:
+        raise ApiError(503, "chatbot_invalid_plan", "Kế hoạch vượt giới hạn công cụ.")
+    if plan["intent"] == "compare":
+        first, second = tasks
+        return compare(
+            tenant_id,
+            {**first, "intent": "compare", "comparison": [second["start"], second["end"]]},
+            report_reader=report_reader,
+        )
+    answers = []
+    for task in tasks:
+        definition = TOOL_REGISTRY[task["tool"]]
+        if definition["handler"] != "read_operational":
+            answer = resolve(
+                tenant_id, {**task, "intent": plan["intent"]}, report_reader=report_reader
+            )
+        else:
+            result = read_operational(tenant_id, task)
+            if (
+                result["source"] != f"/api/tenants/{tenant_id}/workspace"
+                or not isinstance(result["count"], int)
+                or result["count"] < 0
+                or sum(result["counts"].values()) != result["count"]
+            ):
+                raise ApiError(
+                    503, "chatbot_source_unverified", "Chưa thể kiểm chứng thống kê nghiệp vụ."
+                )
+            scope = (
+                f"Kỳ {task['start']} → {task['end']} (không gồm ngày kết thúc). "
+                if task["start"]
+                else "Hiện tại. "
+            )
+            content = scope + f"Có {result['count']} {result['label']}."
+            if task["filter"] != "all":
+                content += f" Trạng thái: {task['filter']}."
+            content += "\n" + "\n".join(
+                f"{key}: {value}." for key, value in sorted(result["counts"].items())
+            )
+            answer = {
+                "content": content.strip(),
+                "sources": [
+                    {
+                        "source": result["source"],
+                        "asOf": result["asOf"],
+                        "start": task["start"],
+                        "end": task["end"],
+                    }
+                ],
+                "requiredAction": definition["permission"],
+                "toolCalls": [task["tool"]],
+                "verification": {
+                    "status": "verified",
+                    "checks": ["authorized_snapshot", "server_filters", "count_totals"],
+                },
+            }
+        answers.append(answer)
+    return {
+        "intent": plan["intent"],
+        "action": "EXECUTE",
+        "content": "\n\n".join(answer["content"] for answer in answers),
+        "sources": [source for answer in answers for source in answer.get("sources", [])],
+        "requiredAction": sorted(
+            {answer["requiredAction"] for answer in answers if answer.get("requiredAction")}
+        ),
+        "toolCalls": [tool for answer in answers for tool in answer.get("toolCalls", [])],
+        "verification": {"status": "verified", "checks": ["bounded_plan", "all_tools_authorized"]}
+        if all(answer.get("verification") for answer in answers)
+        else None,
+    }
+
+
+def verify_report(tenant_id, plan, report):
+    """Check source scope and arithmetic; never claim an independent DB audit."""
+    try:
+        endpoint = (
+            "operations"
+            if plan["metric"] in {"occupancy", "bookings", "operations"}
+            else "financial"
+        )
+        if (report["start"], report["end"], report["currency"]) != (
+            plan["start"],
+            plan["end"],
+            plan["currency"],
+        ) or report["source"].split("?", 1)[0] != f"/api/tenants/{tenant_id}/reports/{endpoint}":
+            raise ValueError("scope_mismatch")
+        values = {
+            key: Decimal(value)
+            for key, value in report["values"].items()
+            if key in LABELS and value not in (None, "unknown")
+        }
+        if any(not value.is_finite() for value in values.values()):
+            raise ValueError("nonfinite")
+        for key in {"bookings", "servedNights", "reservedNights", "capacityNights"} & values.keys():
+            if values[key] < 0 or values[key] != values[key].to_integral_value():
+                raise ValueError("invalid_count")
+        if {"roomRevenue", "adr", "servedNights"} <= values.keys() and values["servedNights"] > 0:
+            if abs(values["adr"] - values["roomRevenue"] / values["servedNights"]) > Decimal(
+                "0.0001"
+            ):
+                raise ValueError("adr_mismatch")
+        if {"netReceipts", "cashReceived", "cashRefunded"} <= values.keys() and values[
+            "netReceipts"
+        ] != values["cashReceived"] - values["cashRefunded"]:
+            raise ValueError("receipts_mismatch")
+        if {"reservedOccupancyPercent", "reservedNights", "capacityNights"} <= values.keys():
+            capacity = values["capacityNights"]
+            if capacity <= 0 or abs(
+                values["reservedOccupancyPercent"] - values["reservedNights"] * 100 / capacity
+            ) > Decimal("0.01"):
+                raise ValueError("occupancy_mismatch")
+        for row in report.get("series", []):
+            if not plan["start"] <= row["date"] < plan["end"]:
+                raise ValueError("series_period")
+            if any(
+                not Decimal(value).is_finite()
+                for key, value in row.items()
+                if key in LABELS and value not in (None, "unknown")
+            ):
+                raise ValueError("series_nonfinite")
+    except ValueError, TypeError, KeyError, ArithmeticError:
+        raise ApiError(
+            503,
+            "chatbot_source_unverified",
+            "Chưa thể kiểm chứng nguồn số liệu. Vui lòng mở báo cáo để đối chiếu.",
+        ) from None
+
+
+def compare(tenant_id, plan, *, report_reader=None):
+    """At most two authorized reads; deltas use Decimal and one native currency."""
+    from datetime import date
+
+    start, end = plan["comparison"]
+    if not 1 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 31:
+        raise ApiError(422, "chatbot_invalid_period", "Mỗi kỳ so sánh tối đa 31 ngày.")
+    first_plan = {**plan, "intent": "lookup"}
+    second_plan = {**first_plan, "start": start, "end": end}
+    captured = []
+
+    def capture(tenant_id, selected):
+        report = (report_reader or read_report)(tenant_id, selected)
+        captured.append(report)
+        return report
+
+    first = resolve(tenant_id, first_plan, report_reader=capture)
+    second = resolve(tenant_id, second_plan, report_reader=capture)
+    if not first.get("verification") or not second.get("verification"):
+        return {
+            "intent": "compare",
+            "action": "RESPOND",
+            "content": "Một trong hai kỳ chưa đủ dữ liệu để so sánh.",
+            "sources": first["sources"] + second["sources"],
+            "requiredAction": "reports.view",
+            "toolCalls": first.get("toolCalls", []) + second.get("toolCalls", []),
+        }
+    key = {
+        "revenue": "roomRevenue",
+        "payments": "netReceipts",
+        "occupancy": "reservedOccupancyPercent",
+        "bookings": "bookings",
+        "operations": "reservedNights",
+    }[plan["metric"]]
+    current, previous = (
+        Decimal(report["values"][key])
+        if report["values"].get(key) not in (None, "unknown")
+        else None
+        for report in captured
+    )
+    lines = ["Kỳ gốc:\n" + first["content"], "Kỳ đối chiếu:\n" + second["content"]]
+    if current is not None and previous is not None:
+        delta = current - previous
+        unit = (
+            "điểm phần trăm"
+            if key == "reservedOccupancyPercent"
+            else "booking"
+            if key == "bookings"
+            else "đêm phòng"
+            if key == "reservedNights"
+            else plan["currency"]
+        )
+        lines.append(f"Chênh lệch {LABELS[key]} (kỳ gốc − kỳ đối chiếu): {delta} {unit}.")
+        if key != "reservedOccupancyPercent":
+            lines.append(
+                f"Thay đổi tương đối: {(delta * 100 / abs(previous)).quantize(Decimal('0.01'))}%."
+                if previous
+                else "Kỳ đối chiếu bằng 0 nên không tính tỷ lệ thay đổi."
+            )
+    lines.append(
+        "Đối chiếu tổng của hai kỳ; số ngày có thể khác nhau. Đây là mô tả dữ liệu, chưa xác định nguyên nhân."
+    )
+    return {
+        "intent": "compare",
+        "action": "EXECUTE",
+        "content": "\n\n".join(lines),
+        "sources": first["sources"] + second["sources"],
+        "requiredAction": "reports.view",
+        "toolCalls": first["toolCalls"] + second["toolCalls"],
+        "verification": {
+            "status": "verified",
+            "checks": ["two_authorized_periods", "same_currency", "decimal_delta"],
+        },
     }
 
 

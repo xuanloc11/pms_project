@@ -21,9 +21,42 @@ def config(tenant_id):
 
 
 @require_tenant("chatbot.send")
+def context_preview(tenant_id):
+    data = service.validate(payload())
+    settings = g.tenant.settings or {}
+    plan = service.calendar_plan(
+        data,
+        {
+            "timezone": settings.get("timezone", "Asia/Ho_Chi_Minh"),
+            "currency": settings.get("currency", "VND"),
+        },
+    )
+    if plan is None:
+        return jsonify(handled=False)
+    # This endpoint only returns clarification. It never reads business reports,
+    # persists prompts, reserves paid usage, or accepts client identity/settings.
+    answer = resolve(tenant_id, plan)
+    return jsonify(
+        handled=True,
+        reply={
+            "role": "assistant",
+            "origin": "calendar",
+            "intent": answer["intent"],
+            "content": answer["content"],
+            "action": answer["action"],
+            "sources": [],
+            "suggestedQuestions": answer.get("suggestedQuestions", []),
+            "missingParameters": answer.get("missingParameters", []),
+            "proposedPeriod": answer.get("proposedPeriod"),
+        },
+    )
+
+
+@require_tenant("chatbot.send")
 def messages(tenant_id):
     data = service.validate(payload())
     user_id = g.user.id
+    memory = service.conversation_state(tenant_id, user_id, data)
     row, replay = service.reserve(
         tenant_id, user_id, request.headers.get("Idempotency-Key", ""), data
     )
@@ -32,11 +65,40 @@ def messages(tenant_id):
         authorize_replay(tenant_id, saved_answer.get("requiredAction"))
         return jsonify(service.result(row))
     row_id, model = row.id, row.model
+    # Copy primitives before commit expires ORM objects; provider IO holds no DB transaction.
+    settings = g.tenant.settings or {}
+    from ..security import ROLE_ACTIONS
+    from ..subscriptions import effective_features
+    from .tools import TOOL_REGISTRY
+
+    features = effective_features(tenant_id)
+    feature_for = {
+        "reports.view": "REPORTS_BASIC",
+        "rooms.view": "ROOM_DIAGRAM",
+        "reservations.view": "RESERVATION_VIEW",
+        "housekeeping.view": "HOUSEKEEPING",
+    }
+    allowed_tools = [
+        name
+        for name, tool in TOOL_REGISTRY.items()
+        if (g.role == "HOTEL_OWNER" or tool["permission"] in ROLE_ACTIONS.get(g.role, set()))
+        and features.get(feature_for.get(tool["permission"]), True)
+    ]
+    provider_data = {
+        **data,
+        "_system": {
+            "timezone": settings.get("timezone", "Asia/Ho_Chi_Minh"),
+            "currency": settings.get("currency", "VND"),
+            "tools": allowed_tools,
+        },
+    }
+    if memory:
+        provider_data["_state"] = memory
     # Persist quota/idempotency before transport, and release the tenant lock.
     db.session.commit()
     answer, failure = None, None
     try:
-        answer = service.respond(data, model)
+        answer = service.respond(provider_data, model)
     except service.ProviderError as error:
         failure = error
     except Exception:
@@ -88,12 +150,34 @@ def messages(tenant_id):
             saved.status, saved.error_code = "failed", error.code
             db.session.commit()
             raise
+        except ValueError, TypeError, KeyError, RuntimeError:
+            saved.status, saved.error_code = "failed", "chatbot_tool_failed"
+            db.session.commit()
+            raise ApiError(
+                503,
+                "chatbot_tool_failed",
+                "Công cụ tra cứu tạm thời không khả dụng. Vui lòng mở báo cáo để đối chiếu.",
+            ) from None
         resolved["policyVersion"] = service.POLICY_VERSION
+        resolved["conversationState"] = answer.get("conversationState")
         resolved["retrievedAt"] = next(
             (source["asOf"] for source in resolved.get("sources", []) if source.get("asOf")),
             utcnow().isoformat(),
         )
         resolved["timezone"] = (g.tenant.settings or {}).get("timezone", "Asia/Ho_Chi_Minh")
+        from ..security import audit
+
+        audit(
+            "chatbot.resolve",
+            "chatbot_request",
+            saved.id,
+            {
+                "intent": resolved["intent"],
+                "toolCalls": resolved.get("toolCalls", []),
+                "sources": resolved.get("sources", []),
+                "verification": resolved.get("verification"),
+            },
+        )
         saved.status, saved.answer = "completed", json.dumps(resolved, ensure_ascii=False)
         db.session.flush()
         return jsonify(service.result(saved))

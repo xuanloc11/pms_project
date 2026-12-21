@@ -6,7 +6,11 @@ export function conversationInput(messages, text, locale = 'vi') {
   if (context[0]?.role === 'assistant') context.shift()
   while (context.length > 1 && context.reduce((sum, item) => sum + item.content.length, 0) > 16000)
     context.splice(0, 2)
-  return { messages: context, locale }
+  const previousRequestId = messages.findLast(
+    (message) =>
+      message.role === 'assistant' && message.requestId && message.origin !== 'workspace',
+  )?.requestId
+  return { messages: context, locale, ...(previousRequestId ? { previousRequestId } : {}) }
 }
 
 export function embedPath(tenantId) {

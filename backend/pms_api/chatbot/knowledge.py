@@ -1,7 +1,28 @@
-"""Small, versioned product guide draft; pending owner review. Exact topic retrieval; no embedding/RAG claim."""
+"""Versioned, approval-gated extractive retrieval with BM25 ranking."""
 
 import hashlib
 import json
+import math
+import re
+from collections import Counter
+
+from .domain import normalized
+
+ALIASES = {
+    "booking": "dat phong booking reservation",
+    "checkin": "nhan phong check in check-in",
+    "checkout": "tra phong check out check-out cong no",
+    "payment": "thanh toan thu tien payment idempotency",
+    "refund": "hoan tien refund",
+    "housekeeping": "buong phong phong sach don phong housekeeping",
+    "rates": "gia ban gia phong rates",
+    "ota": "ota channex dong bo anh xa",
+    "marketing": "landing marketing xuat ban",
+    "security": "quyen bao mat permission security khach san",
+}
+STOP_WORDS = set(
+    "toi ban cho lam the nao cach huong dan quy trinh la va cua cac mot khi co can duoc voi de the how to a the is in do please".split()
+)
 
 VERSION = "pms-guide-2026-12-12-v1"
 GUIDE = {
@@ -69,3 +90,42 @@ def retrieve(topic, *, approved_digest=None):
         return None
     title, content = item
     return {"id": f"{VERSION}#{topic}", "title": title, "version": VERSION, "content": content}
+
+
+def tokens(text):
+    return [word for word in re.findall(r"\w+", normalized(text)) if word not in STOP_WORDS]
+
+
+def search(question, *, approved_digest=None, limit=3):
+    """BM25(k1=1.5, b=.75); no unapproved text, embeddings or external IO."""
+    if approved_digest != guide_digest():
+        return []
+    documents = {
+        topic: Counter(tokens(title + " " + content + " " + ALIASES[topic]))
+        for topic, (title, content) in GUIDE.items()
+    }
+    lengths = {topic: sum(words.values()) for topic, words in documents.items()}
+    average = sum(lengths.values()) / len(lengths)
+    query = set(tokens(question))
+    ranked = []
+    for topic, words in documents.items():
+        overlap = query & words.keys()
+        # Require two content tokens; avoid irrelevant hits on a generic word.
+        if len(overlap) < 2 and not (
+            query & {"ota", "channex", "housekeeping", "refund", "idempotency"} & words.keys()
+        ):
+            continue
+        score = 0.0
+        for term in overlap:
+            frequency = sum(term in doc for doc in documents.values())
+            inverse = math.log(1 + (len(documents) - frequency + 0.5) / (frequency + 0.5))
+            count = words[term]
+            score += (
+                inverse * count * 2.5 / (count + 1.5 * (0.25 + 0.75 * lengths[topic] / average))
+            )
+        ranked.append((score, topic))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [
+        {**retrieve(topic, approved_digest=approved_digest), "score": round(score, 4)}
+        for score, topic in ranked[: max(1, min(limit, 3))]
+    ]

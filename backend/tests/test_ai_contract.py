@@ -91,7 +91,7 @@ class GroundedAnswerTests(unittest.TestCase):
             ],
         }
         with patch.object(application, "read_report", return_value=source):
-            answer = application.resolve("hotel-a", plan(intent="summary"))
+            answer = application.resolve("hotel-a", plan(intent="summary", end="2026-11-05"))
         self.assertIn("nửa đầu kỳ 15.0000 VND", answer["content"])
         self.assertIn("nửa sau kỳ 40.0000 VND (tăng)", answer["content"])
         self.assertIn("chưa xác định nguyên nhân", answer["content"])

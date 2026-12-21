@@ -109,7 +109,23 @@ test('chat denies writes and asks for missing dates without inventing a report',
   await expect(page.locator('.is-assistant').last()).toContainText('Không thay đổi nghiệp vụ')
   await page.getByLabel('Câu hỏi của bạn').fill('Doanh thu VND')
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
-  await expect(page.locator('.is-assistant').last()).toContainText('hai ngày dạng YYYY-MM-DD')
+  await expect(page.locator('.is-assistant').last()).toContainText('Bạn muốn xem kỳ nào?')
+})
+
+test('chat real context engine fills a relative period and compares authorized reports', async ({
+  page,
+}) => {
+  await page.goto('/tests/browser/index.html?view=chat')
+  const input = page.getByLabel('Câu hỏi của bạn')
+  await input.fill('Doanh thu bao nhiêu?')
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  await expect(page.locator('.is-assistant').last()).toContainText('Bạn muốn xem kỳ nào?')
+  await page.getByRole('button', { name: 'Tháng này', exact: true }).last().click()
+  await expect(page.locator('.is-assistant').last()).toContainText('123.4567 VND')
+  await input.fill('So sánh với tháng trước')
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click()
+  await expect(page.locator('.is-assistant').last()).toContainText('Chênh lệch')
+  await expect(page.locator('.is-assistant').last()).toContainText('chưa xác định nguyên nhân')
 })
 
 test('real Flask boundaries reject CSRF, tenant access and report access by desk staff', async ({
