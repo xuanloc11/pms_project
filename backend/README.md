@@ -764,7 +764,8 @@ Windows bỏ `--server gunicorn-2x4`. Chạy thử ngắn với `--seconds 60 --
 Importer hiện chưa có M06. Máy đo và server cần cùng host để đối chiếu CPU/RAM.
 Thông số server do người vận hành khai báo. Lượt Windows chỉ để thử runner.
 
-Seed chỉ tạo mới `pms_test_load` trên cluster loopback cổng 15433. Dùng
+Seed chỉ tạo mới `pms_test_load` trên cluster loopback do `local_postgres.py`
+quản lý, dùng cổng đã lưu (mặc định 15432). Dùng
 `--database pms_test_full` cho cả seed và server và
 `--fixture .local-postgres/pms_test_full.json` cho runner để đo lại từ đầu.
 Seed mặc định 606, ngày mốc hôm nay theo giờ Việt Nam (có thể đặt `--anchor YYYY-MM-DD`).
@@ -783,3 +784,28 @@ gồm cả request thất bại. Đăng nhập có nhóm riêng và tính trong 
 HTTP 409 được đếm riêng, 5xx và lỗi mạng tính lỗi kỹ thuật. Kiểm tra cả phản hồi
 ngoài dự kiến trước khi dùng kết quả.
 Nếu lỗi kỹ thuật khi ghi, runner thử lại sau 500 ms với cùng Idempotency-Key đến hết giờ. Mỗi lần thử được tính riêng.
+
+#### Mô phỏng hai worker trên Windows
+
+Sau khi seed, chạy mỗi lệnh sau ở một terminal riêng trong cùng venv. Dùng cùng
+`--database` cho hai worker nếu đã đổi tên DB, và chọn đúng `--fixture` cho runner.
+
+```sh
+python scripts/load_seed.py worker --worker 1
+python scripts/load_seed.py worker --worker 2
+python scripts/load_test.py --server windows-2x4 --seconds 600 --sessions 20
+```
+
+Hai tiến trình Werkzeug trên 127.0.0.1 cổng 18006 và 18007 dùng cùng app factory,
+mỗi tiến trình có 4 luồng và pool riêng 5+5, timeout pool 5 giây, kết nối 3 giây.
+Mỗi phiên giữ nguyên cookie và cổng. Dư tải chờ ở socket. Khác Gunicorn ở việc
+chia cổng cố định, thiếu master giám sát worker, không giữ kết nối HTTP và dùng
+timeout socket 30 giây thay cho cơ chế kiểm tra worker của Gunicorn. Vẫn dùng
+APP_ENV=development, không mô phỏng proxy, TLS hay giới hạn phần cứng staging.
+
+`serverTiming` tổng hợp trung bình theo endpoint từ `requests.jsonl`. `appMs` tính
+từ lúc vào WSGI tới khi trả header. `checkoutMs` gồm chờ pool, kết nối và pre-ping.
+`sqlMs` đo thời gian thực thi cursor, gồm giao tiếp với DB và chờ khóa. `otherAppMs`
+là phần còn lại trong app, gồm ORM, Python và chờ lập lịch. `cpuMs` là CPU của
+luồng, có chồng lấn với các pha trên. `outsideMs` gồm xếp hàng, truyền dữ liệu,
+teardown và chi phí client. Không coi toàn bộ phần này là thời gian chờ socket.

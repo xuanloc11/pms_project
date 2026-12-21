@@ -118,6 +118,7 @@ class Session:
         start = time.perf_counter()
         status = 0
         payload = b""
+        timing = None
         try:
             try:
                 response = self.client.open(req, timeout=30)
@@ -126,16 +127,30 @@ class Session:
             with response:
                 payload = response.read()
                 status = response.status
+                timing = response.headers.get("X-M06-Timing")
         except OSError, HTTPException:
             pass
         row = dict(
             at=timestamp,
+            origin=self.origin,
             session=self.account["tenant"] + self.account["room"],
             group=group,
             endpoint=method + " " + endpoint,
             status=status,
             ms=round(1000 * (time.perf_counter() - start), 3),
         )
+        if timing and self.origin in PAIR:
+            pid, count, app, pool, sql, cpu = timing.split(",")
+            row.update(
+                pid=int(pid),
+                queries=int(count),
+                appMs=float(app),
+                checkoutMs=float(pool),
+                sqlMs=float(sql),
+                cpuMs=float(cpu),
+            )
+            row["outsideMs"] = round(row["ms"] - row["appMs"], 3)
+            row["otherAppMs"] = round(row["appMs"] - row["checkoutMs"] - row["sqlMs"], 3)
         self.rows.append(row)
         if status and status >= 400:
             try:
@@ -236,6 +251,38 @@ def machine():
     return dict(cpu=os.cpu_count(), ramGiB=round(ram / 2**30, 3), os=platform.platform())
 
 
+PAIR = ("http://127.0.0.1:18006", "http://127.0.0.1:18007")
+
+
+def distribute(accounts, origins):
+    ordered = sorted(accounts, key=lambda a: (a["room"], a["tenant"]))
+    # Reverse every second pair to balance hotels and roles across both workers.
+    return [Session(origins[(i + i // 2) % len(origins)], a) for i, a in enumerate(ordered)]
+
+
+def breakdown(rows):
+    measured = [r for r in rows if "pid" in r]
+    if not measured:
+        return {}
+    return {
+        "samples": len(measured),
+        "pids": sorted({r["pid"] for r in measured}),
+        "means": {
+            key: round(sum(r[key] for r in measured) / len(measured), 3)
+            for key in (
+                "ms",
+                "queries",
+                "appMs",
+                "checkoutMs",
+                "sqlMs",
+                "cpuMs",
+                "outsideMs",
+                "otherAppMs",
+            )
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", default="http://127.0.0.1:18006")
@@ -244,9 +291,14 @@ def main():
     parser.add_argument("--seconds", type=int, default=600)
     parser.add_argument("--fixture", type=Path, default=ROOT / ".local-postgres/pms_test_load.json")
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--server", choices=["werkzeug", "gunicorn-2x4"], default="werkzeug")
+    parser.add_argument(
+        "--server", choices=["werkzeug", "gunicorn-2x4", "windows-2x4"], default="werkzeug"
+    )
     args = parser.parse_args()
     origin = target(args.target, args.confirm_remote_target)
+    if args.server == "windows-2x4" and origin != PAIR[0]:
+        parser.error("windows-2x4 requires the two built-in loopback ports")
+    origins = PAIR if args.server == "windows-2x4" else (origin,)
     fixture = json.loads(args.fixture.read_text(encoding="utf-8"))
     day = date.fromisoformat(fixture["anchor"])
     accounts = fixture["accounts"]
@@ -255,10 +307,7 @@ def main():
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     output = args.output or ROOT / ".test-results" / ("m06-" + sha[:7])
     output.mkdir(parents=True, exist_ok=True)
-    sessions = [
-        Session(origin, a)
-        for a in sorted(accounts, key=lambda a: (a["room"], a["tenant"]))[: args.sessions]
-    ]
+    sessions = distribute(accounts, origins)[: args.sessions]
     clock = {}
 
     def start():
@@ -281,6 +330,13 @@ def main():
     groups = {key: stats(grouped[key]) for key in ("ordinary", "report", "login")}
     total = stats(rows)
     verdict = checks(groups, total)
+    if args.server == "windows-2x4":
+        workers = [
+            {r.get("pid") for r in rows if r["origin"] == o and r["status"] == 200} for o in origins
+        ]
+        verdict["workerIdentity"] = (
+            all(len(w) == 1 and None not in w for w in workers) and workers[0] != workers[1]
+        )
     host = machine()
     compliant = (
         host["cpu"] == 4
@@ -301,6 +357,7 @@ def main():
         importerSupported=False,
         config=dict(
             origin=origin,
+            origins=origins,
             seconds=args.seconds,
             sessions=args.sessions,
             anchor=str(day),
@@ -315,6 +372,9 @@ def main():
         ),
         groups=groups,
         endpoints={k: stats(v) for k, v in endpoints.items()},
+        serverTiming={k: breakdown(v) for k, v in endpoints.items()}
+        if args.server == "windows-2x4"
+        else {},
         total=total,
         thresholds=dict(ordinaryP95Ms=2000, reportP95Ms=5000, technicalRateExclusive=0.01),
         checks=verdict,

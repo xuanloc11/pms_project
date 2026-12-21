@@ -12,7 +12,6 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from local_postgres import connect, credentials
 from psycopg import sql
 from sqlalchemy import URL, insert
 from sqlalchemy import text as sqlalchemy_text
@@ -22,7 +21,22 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+def database_url(stored, database, role):
+    if not re.fullmatch(r"pms_test_[a-z0-9_]{1,50}", database):
+        raise ValueError("Requires pms_test_*")
+    return URL.create(
+        "postgresql+psycopg",
+        username=role,
+        password=stored[role],
+        host="127.0.0.1",
+        port=stored["port"],
+        database=database,
+    )
+
+
 def provision(stored, database):
+    from scripts.local_postgres import connect
+
     with connect(stored) as connection:
         connection.execute(
             sql.SQL("CREATE DATABASE {} OWNER pms_migrator").format(sql.Identifier(database))
@@ -171,8 +185,11 @@ def seed(path, anchor, seed_number):
 
 
 def main():
+    from scripts.local_postgres import connect, credentials
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["seed", "serve", "gunicorn"])
+    parser.add_argument("action", choices=["seed", "serve", "gunicorn", "worker"])
+    parser.add_argument("--worker", type=int, choices=(1, 2), default=1)
     parser.add_argument("--database", default="pms_test_load")
     parser.add_argument("--seed", type=int, default=606)
     parser.add_argument(
@@ -183,19 +200,16 @@ def main():
     args = parser.parse_args()
     database = args.database
     stored = credentials(create=False)
-    if not re.fullmatch(r"pms_test_[a-z0-9_]{1,50}", database) or stored["port"] != 15433:
-        parser.error("Requires pms_test_* and managed port 15433")
+    # Check the managed cluster identity even when only serving an existing fixture.
+    database_url(stored, database, "pms_app")
+    with connect(stored):
+        pass
     path = ROOT / ".local-postgres" / (database + ".json")
     os.environ.update(APP_ENV="development", FLASK_SKIP_DOTENV="1")
     for variable, role in (("DATABASE_URL", "pms_app"), ("DATABASE_MIGRATION_URL", "pms_migrator")):
-        os.environ[variable] = URL.create(
-            "postgresql+psycopg",
-            username=role,
-            password=stored[role],
-            host="127.0.0.1",
-            port=15433,
-            database=database,
-        ).render_as_string(hide_password=False)
+        os.environ[variable] = database_url(stored, database, role).render_as_string(
+            hide_password=False
+        )
     if args.action == "seed":
         provision(stored, database)
         subprocess.run([sys.executable, "manage.py", "db", "upgrade"], cwd=ROOT, check=True)
@@ -217,7 +231,11 @@ def main():
     from app import create_app
 
     app = create_app()
-    if args.action == "serve":
+    if args.action == "worker":
+        from scripts.load_worker import FourThreadServer, instrument
+
+        FourThreadServer(18005 + args.worker, instrument(app)).serve_forever()
+    elif args.action == "serve":
         app.run(host="127.0.0.1", port=18006, threaded=True, debug=False, use_reloader=False)
     else:
         with app.app_context():
