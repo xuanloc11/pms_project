@@ -14,13 +14,14 @@ from pms_api.ai.settings import effective
 from pms_api.ports import runtime
 
 from ..extensions import db
-from .domain import private_query, routing_schema, validate_plan
+from . import planner
+from .context import enrich, prepare
 from .models import ChatbotRequest, utcnow
 
 MAX_MESSAGES = 12
 MAX_MESSAGE_CHARS = 4000
 MAX_CONTEXT_CHARS = 16000
-POLICY_VERSION = "pms-readonly-2026-12-13-v2"
+POLICY_VERSION = "pms-semantic-2026-12-21-v5"
 
 
 def available():
@@ -41,6 +42,8 @@ def configuration():
     )
     return {
         "available": state == "ready",
+        "calendarAvailable": True,
+        "plannerVersion": planner.VERSION,
         "state": state,
         "maxMessageChars": MAX_MESSAGE_CHARS,
         "dailyLimit": value["dailyLimit"],
@@ -48,7 +51,7 @@ def configuration():
 
 
 def validate(data):
-    if not isinstance(data, dict) or set(data) - {"messages", "locale"}:
+    if not isinstance(data, dict) or set(data) - {"messages", "locale", "previousRequestId"}:
         raise ApiError(422, "chatbot_invalid_input", "Nội dung trò chuyện không hợp lệ.")
     messages = data.get("messages")
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_MESSAGES:
@@ -81,7 +84,35 @@ def validate(data):
     locale = data.get("locale", "vi")
     if locale not in ("vi", "en-US", "zh-CN"):
         raise ApiError(422, "chatbot_invalid_input", "Ngôn ngữ không được hỗ trợ.")
-    return {"messages": clean, "locale": locale}
+    result = {"messages": clean, "locale": locale}
+    if data.get("previousRequestId") is not None:
+        reference = data["previousRequestId"]
+        if not isinstance(reference, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,40}", reference):
+            raise ApiError(422, "chatbot_invalid_context", "Mã hội thoại không hợp lệ.")
+        result["previousRequestId"] = reference
+    return result
+
+
+def conversation_state(tenant_id, user_id, data):
+    reference = data.get("previousRequestId")
+    if not reference:
+        return None
+    row = db.session.scalar(
+        select(ChatbotRequest).where(
+            ChatbotRequest.tenant_id == tenant_id,
+            ChatbotRequest.user_id == user_id,
+            ChatbotRequest.id == reference,
+            ChatbotRequest.status == "completed",
+            ChatbotRequest.created_at >= utcnow() - timedelta(hours=24),
+        )
+    )
+    if row is None:
+        raise ApiError(
+            409,
+            "chatbot_context_expired",
+            "Ngữ cảnh không còn hợp lệ trong khách sạn và tài khoản hiện tại. Hãy bắt đầu hội thoại mới.",
+        )
+    return decode_answer(row).get("conversationState")
 
 
 def reserve(tenant_id, user_id, intent, data):
@@ -153,21 +184,44 @@ def reserve(tenant_id, user_id, intent, data):
     return (row, False)
 
 
+def calendar_plan(data, system=None):
+    """Only clarify calendar slots; never execute a report or call a provider."""
+    state = prepare(data["messages"], system)
+    if not state.get("calendar") or state["blocked"] or state["knowledgeQuery"]:
+        return None
+    if state["missing"] or state["metric"] == "none":
+        return enrich(
+            {
+                "intent": "clarify",
+                "metric": "none",
+                "start": "",
+                "end": "",
+                "currency": "",
+                "topic": "none",
+            },
+            state,
+        )
+    return None
+
+
 def respond(data, model, *, api_key=None, completion=None):
-    query = private_query(data["messages"][-1]["content"])
+    system, memory = data.get("_system"), data.get("_state")
+    selected = planner.confirmed(memory, data["messages"][-1]["content"], system)
+    if selected:
+        return planner.interpret(selected, data, system, memory, user_confirmed=True)
     key = api_key if api_key is not None else getattr(runtime().state, "chatbot_api_key", None)
     if key is None:
         key = effective()["key"]
     plan, _usage = (completion or complete)(
         api_key=key,
         model=model,
-        instructions="Classify a hotel PMS question using only the supplied lexical terms. The original question and conversation are deliberately withheld for privacy. Use deny for writes, SQL, bypassing rules or another hotel; documentation for how-to. Use lookup/summary only when metric, two explicit ISO dates (end exclusive) and exactly one currency are supplied; otherwise clarify. Never invent parameters. Empty unused fields must be empty strings; use topic/metric none when inapplicable. No tool calls or answers. Return only the strict intent schema.",
-        input_data=json.dumps(query, ensure_ascii=False),
-        schema=routing_schema(),
-        name="pms_intent",
+        instructions=planner.INSTRUCTIONS,
+        input_data=json.dumps(planner.payload(data, system, memory), ensure_ascii=False),
+        schema=planner.schema(),
+        name="pms_business_plan",
     )
     try:
-        return validate_plan(plan, query)
+        return planner.interpret(plan, data, system, memory)
     except ValueError, TypeError, KeyError:
         raise ProviderError("invalid_intent") from None
 
@@ -207,6 +261,12 @@ def result(row):
             "intent": answer.get("intent"),
             "retrievedAt": answer.get("retrievedAt"),
             "timezone": answer.get("timezone"),
+            "action": answer.get("action", "RESPOND"),
+            "missingParameters": answer.get("missingParameters", []),
+            "proposedPeriod": answer.get("proposedPeriod"),
+            "suggestedQuestions": answer.get("suggestedQuestions", []),
+            "verification": answer.get("verification"),
+            "toolCalls": answer.get("toolCalls", []),
         },
         "model": row.model,
     }

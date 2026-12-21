@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date
 
 INTENTS = ("lookup", "summary", "documentation", "clarify", "deny")
-METRICS = ("revenue", "payments", "occupancy", "bookings", "operations", "none")
+METRICS = ("revenue", "payments", "occupancy", "bookings", "operations", "availability", "none")
 TOPICS = (
     "booking",
     "checkin",
@@ -67,6 +67,14 @@ TERMS = {
     "ignore",
     "bo qua",
     "khach san khac",
+    "phong trong",
+    "con phong",
+    "available rooms",
+    "availability",
+    "adr",
+    "reservations",
+    "refund",
+    "空房",
 }
 
 
@@ -152,6 +160,8 @@ def validate_plan(plan, query):
         start, end = date.fromisoformat(plan["start"]), date.fromisoformat(plan["end"])
         if not 1 <= (end - start).days <= 31:
             return {**plan, "intent": "clarify"}
-        if len(query["currencies"]) != 1 or plan["currency"] not in query["currencies"]:
+        if plan["metric"] != "availability" and (
+            len(query["currencies"]) != 1 or plan["currency"] not in query["currencies"]
+        ):
             return {**plan, "intent": "clarify"}
     return plan
