@@ -95,7 +95,7 @@ class Session:
         self.rows = []
         self.csrf = ""
 
-    def request(self, path, body=None, method="GET", label=None):
+    def request(self, path, body=None, method="GET", label=None, key=None):
         endpoint = label or path.split("?")[0]
         group = "report" if path.startswith("/reports/") else "ordinary"
         if path == "/auth/login":
@@ -106,7 +106,7 @@ class Session:
             "Origin": self.origin,
             "Content-Type": "application/json",
             "X-CSRF-Token": self.csrf,
-            "Idempotency-Key": uuid.uuid4().hex,
+            "Idempotency-Key": key or uuid.uuid4().hex,
         }
         req = Request(
             self.origin + "/api" + path,
@@ -153,6 +153,15 @@ class Session:
         self.csrf = result.get("csrfToken", "")
         return bool(self.csrf)
 
+    def write(self, deadline, path, body, method, label=None):
+        # Resume the same stay after a lost response, retaining the original intent.
+        key = uuid.uuid4().hex
+        while True:
+            result = self.request(path, body, method, label, key)
+            if classify(self.rows[-1]["status"]) != "technical" or time.monotonic() >= deadline:
+                return result
+            time.sleep(0.5)
+
     def cycle(self, day, iteration, deadline):
         a = self.account
         t = a["tenant"]
@@ -176,7 +185,7 @@ class Session:
             checkIn=str(day),
             checkOut=str(tomorrow),
         )
-        booking = self.request("/reservations", data, "POST")
+        booking = self.write(deadline, "/reservations", data, "POST")
         if not booking:
             return
         path = "/reservations/" + booking["id"]
@@ -193,11 +202,15 @@ class Session:
         ]:
             if suffix != "/payments":
                 body["expectedVersion"] = booking["version"]
-            booking = self.request(path + suffix, body, method, "/reservations/:id" + label)
+            booking = self.write(deadline, path + suffix, body, method, "/reservations/:id" + label)
             if not booking:
                 return
-        self.request(
-            f"/rooms/{room}/condition", dict(condition="clean"), "POST", "/rooms/:room/condition"
+        self.write(
+            deadline,
+            f"/rooms/{room}/condition",
+            dict(condition="clean"),
+            "POST",
+            "/rooms/:room/condition",
         )
 
     def run(self, day, barrier, clock):

@@ -782,3 +782,4 @@ Tỷ lệ request thực tế phụ thuộc độ trễ, xem `groups`. Phân v�
 gồm cả request thất bại. Đăng nhập có nhóm riêng và tính trong tỷ lệ lỗi chung.
 HTTP 409 được đếm riêng, 5xx và lỗi mạng tính lỗi kỹ thuật. Kiểm tra cả phản hồi
 ngoài dự kiến trước khi dùng kết quả.
+Nếu lỗi kỹ thuật khi ghi, runner thử lại sau 500 ms với cùng Idempotency-Key đến hết giờ. Mỗi lần thử được tính riêng.

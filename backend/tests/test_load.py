@@ -48,3 +48,20 @@ class LoadTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             target(url, "other.example")
         self.assertEqual(target(url, "stage.example"), url)
+
+    def test_retry_keeps_the_same_intent(self):
+        from unittest.mock import patch
+
+        from scripts.load_test import Session
+
+        session = Session("http://127.0.0.1", {})
+        statuses = iter([500, 201])
+
+        def send(*args):
+            session.rows.append({"status": next(statuses)})
+            return {}
+
+        with patch.object(session, "request", side_effect=send) as request, patch("time.sleep"):
+            session.write(float("inf"), "/reservations", {}, "POST")
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args_list[0], request.call_args_list[1])
