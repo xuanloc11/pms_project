@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { PmsContext } from '../../src/apps/pms/data/usePms'
 import { ChatConversation } from '../../src/apps/pms/chatbot/ChatbotEmbed'
+import LanguageSwitcher from '../../src/shared/i18n/LanguageSwitcher.jsx'
 import AdminAISettings from '../../src/apps/manager/ai/pages/AdminAISettings'
 import AdminMetrics from '../../src/apps/manager/ai/pages/AdminMetrics'
 import MarketingPages from '../../src/apps/pms/marketing/pages/MarketingPages'
@@ -84,6 +85,7 @@ function Host() {
   return (
     <PmsContext.Provider value={value}>
       <nav className="fixture-controls">
+        <LanguageSwitcher compact />
         <span>Môi trường SQLite / AI giả lập</span>
         <button onClick={() => setTenantId(tenantId === 'hotel-a' ? 'hotel-b' : 'hotel-a')}>
           Đổi khách sạn
@@ -93,6 +95,7 @@ function Host() {
       {mode === 'chat' || mode === 'chat-workspace' ? (
         <ChatConversation
           key={tenantId}
+          responseDelayMs={new URLSearchParams(window.location.search).has('thinking') ? 12000 : 0}
           request={request}
           workspaceContext={workspace}
           workspaceScope={{ tenantId, actorId: 'owner-a', role: 'HOTEL_OWNER' }}

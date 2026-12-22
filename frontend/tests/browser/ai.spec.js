@@ -50,7 +50,7 @@ test('chat answers contain exact source numbers and clear across a tenant change
   const input = page.getByLabel('Câu hỏi của bạn')
   await input.fill('Doanh thu 2026-11-01 2026-12-01 VND')
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
-  await expect(page.locator('.is-assistant')).toContainText('123.4567 VND')
+  await expect(page.locator('.is-assistant')).toContainText('123,4567 VND')
   await expect(page.locator('.is-assistant')).not.toContainText('/api/tenants/')
   await expect(page.locator('.is-assistant')).not.toContainText('Nguồn:')
   await expect(page.locator('.pms-chat-source')).toContainText('Lấy lúc')
@@ -58,8 +58,8 @@ test('chat answers contain exact source numbers and clear across a tenant change
   await expect(page.locator('.is-assistant')).toHaveCount(0)
   await input.fill('Doanh thu 2026-11-01 2026-12-01 VND')
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
-  await expect(page.locator('.is-assistant')).toContainText('987.6543 VND')
-  await expect(page.locator('.is-assistant')).not.toContainText('123.4567')
+  await expect(page.locator('.is-assistant')).toContainText('987,6543 VND')
+  await expect(page.locator('.is-assistant')).not.toContainText('123,4567')
 })
 
 test('chat denies writes and asks for missing dates without inventing a report', async ({
@@ -83,7 +83,7 @@ test('chat real context engine fills a relative period and compares authorized r
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(page.locator('.is-assistant').last()).toContainText('Bạn muốn xem kỳ nào?')
   await page.getByRole('button', { name: 'Tháng này', exact: true }).last().click()
-  await expect(page.locator('.is-assistant').last()).toContainText('123.4567 VND')
+  await expect(page.locator('.is-assistant').last()).toContainText('123,4567 VND')
   await input.fill('So sánh với tháng trước')
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(page.locator('.is-assistant').last()).toContainText('Chênh lệch')

@@ -92,8 +92,8 @@ class GroundedAnswerTests(unittest.TestCase):
         }
         with patch.object(application, "read_report", return_value=source):
             answer = application.resolve("hotel-a", plan(intent="summary", end="2026-11-05"))
-        self.assertIn("nửa đầu kỳ 15.0000 VND", answer["content"])
-        self.assertIn("nửa sau kỳ 40.0000 VND (tăng)", answer["content"])
+        self.assertIn("nửa đầu kỳ 15 VND", answer["content"])
+        self.assertIn("nửa sau kỳ 40 VND (tăng)", answer["content"])
         self.assertIn("chưa xác định nguyên nhân", answer["content"])
 
     def test_all_reported_numbers_are_copied_from_the_authorized_source(self):
@@ -114,8 +114,8 @@ class GroundedAnswerTests(unittest.TestCase):
         with patch.object(application, "read_report", return_value=source) as report:
             answer = application.resolve("hotel-a", plan())
         report.assert_called_once_with("hotel-a", plan())
-        self.assertIn("123.4567 VND", answer["content"])
-        self.assertIn("61.7284 VND", answer["content"])
+        self.assertIn("123,4567 VND", answer["content"])
+        self.assertIn("61,7284 VND", answer["content"])
         self.assertIn("2 đêm phòng", answer["content"])
         self.assertEqual(answer["sources"][0]["source"], source["source"])
         self.assertEqual(answer["requiredAction"], "reports.view")
@@ -426,8 +426,8 @@ class OperationalSummaryTests(unittest.TestCase):
             {"date": "2026-11-04", "reservedNights": "3", "capacityNights": "5"},
         ]
         text = " ".join(application.summary_lines("occupancy", rows, "VND"))
-        self.assertIn("10.0000 %", text)
-        self.assertIn("50.0000 %", text)
+        self.assertIn("10 %", text)
+        self.assertIn("50 %", text)
         self.assertIn("tăng", text)
         self.assertNotIn("VND", text)
 
@@ -437,8 +437,8 @@ class OperationalSummaryTests(unittest.TestCase):
             {"date": "2026-11-02", "reservedNights": "3", "capacityNights": "0"},
         ]
         text = " ".join(application.summary_lines("bookings", rows, "USD"))
-        self.assertIn("1.0000 đêm phòng", text)
-        self.assertIn("3.0000 đêm phòng", text)
+        self.assertIn("1 đêm phòng", text)
+        self.assertIn("3 đêm phòng", text)
         self.assertNotIn("USD", text)
         text = " ".join(application.summary_lines("occupancy", rows, "USD"))
         self.assertIn("Chưa đủ", text)
