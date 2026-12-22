@@ -5,6 +5,12 @@ thực thi tại server. Model đề xuất kế hoạch JSON Structured Outputs
 công cụ thực tế; backend kiểm tra slot, quyền và nguồn rồi dựng số liệu chính xác.
 Số liệu báo cáo không được gửi cho LLM và không do LLM tự viết lại.
 
+Ngôn ngữ `locale` theo nút chọn giao diện, gồm VI/EN/中文. Các câu trả lời số liệu
+và câu hỏi làm rõ dùng bản dịch server, số Decimal định dạng theo locale. Tiền tệ
+mặc định vẫn theo khách sạn, dùng chung danh mục 20 mã; đổi ngôn ngữ không tự đổi
+hoặc quy đổi tiền tệ. UI có hiệu ứng phản hồi 12 giây, chỉ hiện kết quả khi đã có
+đáp án thật; đây không phải chain of thought hoặc telemetry từng bước từ server.
+
 Đã bổ sung nhận biết ngữ cảnh nhiều lượt, điền slot, kỳ tương đối theo múi giờ
 khách sạn, so sánh hai kỳ và tồn phòng theo ngày. Xem
 [phương pháp, thuật toán và kịch bản trình bày](../../../docs/chatbot-methodology.md).
@@ -40,10 +46,27 @@ nhận không được chuyển thành kỳ truy vấn. Hội thoại mới/ch�
 
 Model nhận câu hỏi và tối đa sáu lượt user gần nhất đã che email, số điện thoại,
 định danh/bí mật nhận diện được, cùng ngày địa phương, tiền tệ, công cụ được cấp
-và trạng thái tham số. Phép che không bảo đảm nhận diện mọi tên/thông tin nhạy cảm
+và trạng thái tham số. `hotel_context.py` bổ sung JSON số đếm phòng, booking và
+buồng phòng từ các truy vấn tổng hợp theo quyền/feature. Gói có thời điểm, phạm vi,
+cửa sổ ngày, cờ thiếu/cắt bớt; tối đa 12 KB và 32 nhóm mỗi chuỗi ngày/trạng thái.
+Phép che không bảo đảm nhận diện mọi tên/thông tin nhạy cảm
 trong văn bản tự do. Lịch sử assistant, bản ghi PMS và kết quả công cụ không gửi
 provider. Cấu hình kết hợp này mở rộng ngữ nghĩa so với phép chiếu từ khóa cũ;
 `domain.py`/`context.py` còn được dùng để kiểm chứng lịch và fallback không có AI.
+
+Context Engineering ở đây gồm: chọn dữ liệu server theo tenant/quyền, chiếu sang
+thống kê không định danh, giới hạn kích thước, thêm lịch/locale, nhớ task/slot và
+hợp đồng công cụ. Prompt `planner.INSTRUCTIONS` là lời dặn cố định cho AI Assistant;
+`planner.user_input` gửi một message `role:user`, `content` kiểu `input_text` chứa
+JSON. Adapter Responses giữ hai phần này tách biệt qua `instructions` và `input`.
+Gói v2 có `user_query`, `current_datetime`, `workspace_context`, `workspace_data`,
+`conversation_context`, `available_tools`, `response_language`, `context_policy`.
+Kế hoạch thêm `contextMode:continue|new`: backend kế thừa các slot tương thích
+hoặc bỏ hẳn state/lịch cũ cho yêu cầu độc lập. Đáp án có `status` gồm success,
+need_clarification, need_data, unsupported; `requiredData` và `contextUpdate`
+được backend tạo sau kiểm chứng, không do model tự khẳng định thành công.
+JSON chỉ hỗ trợ hiểu tình huống/lập kế hoạch; công cụ vẫn lấy và kiểm chứng số liệu
+đáp án sau khi kiểm tra lại quyền. Context tổng hợp không được lưu vào bộ nhớ slot.
 
 `previousRequestId` trỏ tới câu trả lời đã hoàn thành trong cùng tenant + actor,
 tối đa 24 giờ. Backend lấy task/slot từ đáp án lưu sẵn, không tin state do client

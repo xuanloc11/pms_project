@@ -247,6 +247,7 @@ class ContextTests(unittest.TestCase):
         selected = plan()
         wire = {
             "intent": "lookup",
+            "contextMode": "continue",
             "tasks": [
                 {
                     "tool": "financial.summary",
@@ -276,9 +277,15 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(value["tasks"][0]["metric"], "revenue")
         self.assertEqual(value["tasks"][0]["start"], selected["start"])
         sent = complete.call_args.kwargs["input_data"]
-        self.assertNotIn("CANARY", sent)
-        self.assertNotIn("UNTRUSTED", sent)
-        self.assertIn("2026-12-01", json.loads(sent)["userTurns"][0])
+        self.assertNotIn("CANARY", json.dumps(sent))
+        self.assertNotIn("UNTRUSTED", json.dumps(sent))
+        self.assertEqual(sent[0]["role"], "user")
+        self.assertIn(
+            "2026-12-01",
+            json.loads(sent[0]["content"][0]["text"])["conversation_context"]["recent_user_turns"][
+                0
+            ],
+        )
 
     def test_model_cannot_select_a_metric_outside_the_tool_contract(self):
         with self.assertRaises(service.ProviderError):
@@ -290,6 +297,7 @@ class ContextTests(unittest.TestCase):
                     return_value=(
                         {
                             "intent": "lookup",
+                            "contextMode": "continue",
                             "tasks": [
                                 {
                                     "tool": "financial.summary",
@@ -313,6 +321,18 @@ class ContextTests(unittest.TestCase):
 
 
 class RetrievalAndVerificationTests(unittest.TestCase):
+    def test_response_statuses_are_decided_by_host_evidence(self):
+        answer = application.resolve(
+            "hotel-a", {"intent": "clarify", "missingParameters": ["period"]}
+        )
+        self.assertEqual(answer["status"], "need_clarification")
+        self.assertEqual(answer["requiredData"], [])
+        answer = application.resolve("hotel-a", {"intent": "unsupported"})
+        self.assertEqual(answer["status"], "unsupported")
+        answer = application.resolve("hotel-a", {"intent": "documentation", "topic": "booking"})
+        self.assertEqual(answer["status"], "need_data")
+        self.assertEqual(answer["requiredData"], [{"source": "approved_documentation"}])
+
     def test_inventory_tool_uses_real_service_contract_and_only_projects_daily_totals(self):
         from pms_api.catalog import application as catalog
 
@@ -380,7 +400,7 @@ class RetrievalAndVerificationTests(unittest.TestCase):
         answer = application.resolve("hotel-a", selected, report_reader=reader)
         self.assertEqual(reader.call_count, 2)
         self.assertEqual(len(answer["sources"]), 2)
-        self.assertIn("50.0000 VND", answer["content"])
+        self.assertIn("50 VND", answer["content"])
         self.assertIn("chưa xác định nguyên nhân", answer["content"])
 
     def test_zero_baseline_and_empty_period_do_not_invent_growth(self):
@@ -389,10 +409,13 @@ class RetrievalAndVerificationTests(unittest.TestCase):
             "hotel-a", selected, report_reader=lambda _tenant, item: report(item, "0")
         )
         self.assertIn("không tính tỷ lệ", answer["content"])
+        self.assertEqual(answer["status"], "success")
         answer = application.resolve(
             "hotel-a", selected, report_reader=lambda _tenant, item: report(item, rows=0)
         )
         self.assertIn("chưa đủ dữ liệu", answer["content"])
+        self.assertEqual(answer["status"], "need_data")
+        self.assertEqual(answer["requiredData"], [{"tool": "financial.summary"}])
 
     def test_tool_failure_propagates_instead_of_fabricating_answer(self):
         with self.assertRaises(ApiError):

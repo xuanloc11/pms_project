@@ -27,6 +27,17 @@ export function visibleAnswerContent(message) {
     .trim()
 }
 
+export function answerStatusKey(message) {
+  const status = message.status || (message.intent === 'clarify' ? 'need_clarification' : '')
+  return (
+    {
+      need_clarification: 'chatbot.response.needClarification',
+      need_data: 'chatbot.response.needData',
+      unsupported: 'chatbot.response.unsupported',
+    }[status] || 'chatbot.progress.result'
+  )
+}
+
 export function answerTimestamp(message, timezone) {
   const source = message.sources?.find((item) => item.asOf)
   const asOf = source?.asOf || message.retrievedAt

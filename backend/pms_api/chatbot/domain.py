@@ -4,6 +4,8 @@ import re
 import unicodedata
 from datetime import date
 
+from ..currencies import HOTEL_CURRENCY_CODES
+
 INTENTS = ("lookup", "summary", "documentation", "clarify", "deny")
 METRICS = ("revenue", "payments", "occupancy", "bookings", "operations", "availability", "none")
 TOPICS = (
@@ -107,7 +109,9 @@ def private_query(question):
         "dates": dates[:3],
         "currencies": sorted(
             set(
-                re.findall(r"\b(?:VND|USD|EUR|CNY|GBP|JPY|KRW|AUD|CAD|THB|SGD)\b", question.upper())
+                re.findall(
+                    r"\b(?:" + "|".join(sorted(HOTEL_CURRENCY_CODES)) + r")\b", question.upper()
+                )
             )
         ),
     }

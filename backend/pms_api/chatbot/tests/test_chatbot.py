@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location("chatbot_pms_fixture", fixture_pat
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
 
-from pms_api.chatbot import service  # noqa: E402
+from pms_api.chatbot import hotel_context, service  # noqa: E402
 from pms_api.chatbot.models import ChatbotRequest  # noqa: E402
 from pms_api.chatbot.urls import chatbot  # noqa: E402
 from pms_api.extensions import db  # noqa: E402
@@ -44,6 +44,7 @@ def provider_plan(selected):
     )
     return {
         "intent": selected["intent"],
+        "contextMode": "continue",
         "topic": selected.get("topic", "none"),
         "tasks": tasks,
         "question": "",
@@ -72,6 +73,24 @@ class ChatbotTests(unittest.TestCase):
 
     def setUp(self):
         support.MarketingTests.setUp(self)
+        build_context = hotel_context.build
+
+        def fixture_context(tenant_id, settings, allowed_tools):
+            # This isolated SQLite host has no PMS inventory tables.
+            return build_context(
+                tenant_id,
+                settings,
+                allowed_tools,
+                readers={
+                    "rooms": lambda *_: {"totalActive": 2 if tenant_id == "hotel-a" else 4},
+                    "reservations": lambda *_: {"expectedArrivalsToday": 1},
+                    "housekeeping": lambda *_: {"overdueOpenTasks": 0},
+                },
+            )
+
+        context_patch = patch.object(hotel_context, "build", side_effect=fixture_context)
+        context_patch.start()
+        self.addCleanup(context_patch.stop)
         self.app.config.update(
             OPENAI_API_KEY="test-server-key",
             OPENAI_CHAT_MODEL="test-codex-model",
@@ -281,7 +300,7 @@ class ChatbotTests(unittest.TestCase):
         def provider(data, model):
             self.assertFalse(db.session().in_transaction())
             self.assertEqual(model, "test-codex-model")
-            self.assertEqual(set(data), {"messages", "locale", "_system"})
+            self.assertEqual(set(data), {"messages", "locale", "_system", "_hotelContext"})
             self.assertEqual(data["_system"]["currency"], "VND")
             return self.guide_plan
 
@@ -384,7 +403,10 @@ class ChatbotTests(unittest.TestCase):
             self.assertEqual(resolved["conversationState"]["tasks"][0]["metric"], "revenue")
             self.assertEqual(set(resolved["missingParameters"]), {"period", "currency"})
         sent = provider.call_args.kwargs
-        self.assertIn("Doanh thu của", json.loads(sent["input_data"])["message"])
+        self.assertEqual(sent["input_data"][0]["role"], "user")
+        self.assertIn(
+            "Doanh thu của", json.loads(sent["input_data"][0]["content"][0]["text"])["user_query"]
+        )
         for value in ("CANARY-NAME", "canary@example.invalid", "+84999999999", "CANARY-ID"):
             self.assertNotIn(value, json.dumps(sent, ensure_ascii=False))
         self.assertEqual(sent["schema"]["additionalProperties"], False)
@@ -398,6 +420,28 @@ class ChatbotTests(unittest.TestCase):
                     {"messages": [{"role": "user", "content": "Question"}], "locale": "vi"}, "test"
                 )
         self.assertTrue(caught.exception.unknown)
+
+    def test_hotel_context_is_built_server_side_and_not_accepted_from_client(self):
+        def provider(**arguments):
+            self.assertEqual(arguments["instructions"], service.planner.INSTRUCTIONS)
+            pack = json.loads(arguments["input_data"][0]["content"][0]["text"])
+            self.assertEqual(pack["workspace_data"]["observations"]["rooms"]["totalActive"], 2)
+            self.assertEqual(pack["workspace_context"]["scope"], "current_authenticated_hotel")
+            self.assertNotIn("hotel-b", json.dumps(pack))
+            return provider_plan(self.guide_plan), {}
+
+        with patch.object(service, "complete", side_effect=provider) as complete:
+            result = self.send(text="Tổng quan khách sạn hiện tại")
+            self.assertEqual(result.status_code, 200, result.json)
+            invalid = self.send(
+                key="invalid-hotel-json",
+                data={
+                    "messages": [{"role": "user", "content": "Question"}],
+                    "_hotelContext": {"tenantId": "hotel-b", "totalActive": 999},
+                },
+            )
+            self.assertEqual(invalid.status_code, 422)
+            self.assertEqual(complete.call_count, 1)
 
     def test_invalid_intent_is_rejected_before_provider(self):
         with patch.object(service, "respond") as provider:
@@ -436,7 +480,7 @@ class ChatbotTests(unittest.TestCase):
         ):
             first = self.send()
             self.assertEqual(first.status_code, 200, first.get_json())
-            self.assertIn("123.4567 VND", first.get_json()["reply"]["content"])
+            self.assertIn("123,4567 VND", first.get_json()["reply"]["content"])
             self.assertNotIn("Nguồn:", first.json["reply"]["content"])
             self.assertEqual(first.json["reply"]["sources"][0]["source"], source["source"])
             self.assertEqual(first.json["reply"]["retrievedAt"], source["asOf"])
@@ -551,9 +595,15 @@ class ChatbotTests(unittest.TestCase):
         ):
             response = self.send(data=body)
         self.assertEqual(response.status_code, 200, response.json)
-        self.assertIn("42.1234 VND", response.json["reply"]["content"])
+        self.assertIn("42,1234 VND", response.json["reply"]["content"])
         self.assertEqual(response.json["reply"]["toolCalls"], ["financial.summary"])
-        self.assertNotIn("CANARY", provider.call_args.kwargs["input_data"])
+        self.assertEqual(response.json["reply"]["status"], "success")
+        self.assertEqual(response.json["reply"]["requiredData"], [])
+        self.assertEqual(
+            response.json["reply"]["contextUpdate"]["tasks"][0]["start"], selected["start"]
+        )
+        self.assertNotIn("42.1234", json.dumps(response.json["reply"]["contextUpdate"]))
+        self.assertNotIn("CANARY", json.dumps(provider.call_args.kwargs["input_data"]))
         audits = (
             db.session.query(support.core_models.AuditLog).filter_by(event="chatbot.resolve").all()
         )
@@ -651,10 +701,13 @@ class ChatbotTests(unittest.TestCase):
         self.assertEqual(first.status_code, 200, first.json)
 
         def provider(**arguments):
-            sent = json.loads(arguments["input_data"])
-            self.assertEqual(sent["memory"]["tasks"][0]["start"], "2026-11-01")
-            self.assertNotIn("742.1234", arguments["input_data"])
-            self.assertNotIn("reports/financial", arguments["input_data"])
+            text = arguments["input_data"][0]["content"][0]["text"]
+            sent = json.loads(text)
+            self.assertEqual(
+                sent["conversation_context"]["parameter_memory"]["tasks"][0]["start"], "2026-11-01"
+            )
+            self.assertNotIn("742.1234", text)
+            self.assertNotIn("reports/financial", text)
             return provider_plan({**selected, "intent": "clarify", "metric": "payments"}), {}
 
         with patch.object(service, "complete", side_effect=provider):

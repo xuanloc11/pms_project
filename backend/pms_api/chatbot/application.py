@@ -5,6 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from common import ApiError
 
 from .knowledge import retrieve, search
+from .presentation import LOCALE, number, presentation, tx
 from .tools import TOOL_REGISTRY, read_availability, read_operational, read_report, tool_for
 
 LABELS = {
@@ -22,7 +23,32 @@ LABELS = {
 }
 
 
-def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
+def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None, locale="vi"):
+    with presentation(locale):
+        answer = _resolve(tenant_id, plan, guide_digest=guide_digest, report_reader=report_reader)
+    intent = answer["intent"]
+    status = (
+        "need_clarification"
+        if intent == "clarify"
+        else "unsupported"
+        if intent in {"unsupported", "deny"}
+        else "success"
+        if (answer.get("verification") or {}).get("status") == "verified"
+        else "need_data"
+    )
+    # The host decides success only after tools/document verification. A model
+    # cannot claim success or request arbitrary endpoints through this contract.
+    answer["status"] = status
+    answer["requiredData"] = (
+        [{"tool": tool} for tool in dict.fromkeys(answer.get("toolCalls", []))]
+        or ([{"source": "approved_documentation"}] if intent == "documentation" else [])
+        if status == "need_data"
+        else []
+    )
+    return answer
+
+
+def _resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
     if "tasks" in plan:
         return resolve_tasks(tenant_id, plan, report_reader=report_reader)
     intent = plan["intent"]
@@ -32,13 +58,17 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
             raise ApiError(403, "forbidden", "Bạn không có quyền sử dụng nguồn dữ liệu này.")
         return {
             **envelope,
-            "content": "Trợ lý chỉ đọc dữ liệu khách sạn đang đăng nhập theo quyền. Không thay đổi nghiệp vụ, truy cập khách sạn khác hoặc chạy SQL.",
+            "content": tx(
+                "Trợ lý chỉ đọc dữ liệu khách sạn đang đăng nhập theo quyền. Không thay đổi nghiệp vụ, truy cập khách sạn khác hoặc chạy SQL."
+            ),
         }
     if intent == "unsupported":
         return {
             **envelope,
             "content": plan.get("content")
-            or "Chưa có công cụ phù hợp để trả lời yêu cầu này. Bạn muốn hỏi về báo cáo, đặt phòng, phòng trống, tình trạng phòng, buồng phòng hay hướng dẫn nghiệp vụ?",
+            or tx(
+                "Chưa có công cụ phù hợp để trả lời yêu cầu này. Bạn muốn hỏi về báo cáo, đặt phòng, phòng trống, tình trạng phòng, buồng phòng hay hướng dẫn nghiệp vụ?"
+            ),
             "suggestedQuestions": plan.get("suggestedQuestions", []),
         }
     if intent == "documentation":
@@ -52,13 +82,16 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
         if not docs:
             return {
                 **envelope,
-                "content": "Chưa có tài liệu được duyệt cho câu hỏi này. Vui lòng chọn một nghiệp vụ cụ thể.",
+                "content": tx(
+                    "Chưa có tài liệu được duyệt cho câu hỏi này. Vui lòng chọn một nghiệp vụ cụ thể."
+                ),
             }
         return {
             **envelope,
-            "content": "\n\n".join(
-                f"{doc['title']}: {doc['content']}\nNguồn: {doc['id']}" for doc in docs
-            ),
+            "content": (
+                tx("Tài liệu gốc đã duyệt (Tiếng Việt):") + "\n" if LOCALE.get() != "vi" else ""
+            )
+            + "\n\n".join(f"{doc['title']}: {doc['content']}\nNguồn: {doc['id']}" for doc in docs),
             "sources": [{k: doc[k] for k in ("id", "title", "version")} for doc in docs],
             "guideDigest": guide_digest,
             "verification": {
@@ -76,10 +109,17 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
                 "action": "CLARIFY",
                 "missingParameters": missing,
                 "proposedPeriod": proposed,
-                "content": f"Bạn đang muốn hỏi là tháng {month} năm {year}? Vui lòng xác nhận hoặc cho biết năm khác."
+                "content": tx(
+                    "Bạn đang muốn hỏi là tháng {month} năm {year}? Vui lòng xác nhận hoặc cho biết năm khác.",
+                    month=month,
+                    year=year,
+                )
                 if year
-                else f"Bạn muốn hỏi tháng {month} năm nào?",
-                "suggestedQuestions": [f"Tháng {month} năm {year}", "Không, tôi muốn năm khác"]
+                else tx("Bạn muốn hỏi tháng {month} năm nào?", month=month),
+                "suggestedQuestions": [
+                    tx("Tháng {month} năm {year}", month=month, year=year),
+                    tx("Không, tôi muốn năm khác"),
+                ]
                 if year
                 else [],
             }
@@ -118,9 +158,11 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
             **envelope,
             "action": "CLARIFY",
             "missingParameters": missing,
-            "suggestedQuestions": suggestions,
-            "content": "\n".join(prompts[key] for key in missing if key in prompts)
-            or "Câu hỏi chưa đủ rõ hoặc ngoài phạm vi hỗ trợ. Vui lòng chọn một nghiệp vụ PMS; không nhập thông tin định danh khách.",
+            "suggestedQuestions": [tx(value) for value in suggestions],
+            "content": "\n".join(tx(prompts[key]) for key in missing if key in prompts)
+            or tx(
+                "Câu hỏi chưa đủ rõ hoặc ngoài phạm vi hỗ trợ. Vui lòng chọn một nghiệp vụ PMS; không nhập thông tin định danh khách."
+            ),
         }
     if plan["metric"] == "availability":
         report = read_availability(tenant_id, plan)
@@ -130,10 +172,10 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
             "requiredAction": "rooms.view",
             "toolCalls": ["rooms.availability"],
             "content": "\n".join(
-                f"Ngày {day}: có thể bán {count} phòng."
+                tx("Ngày {day}: có thể bán {count} phòng.", day=day, count=number(count))
                 for day, count in sorted(report["days"].items())
             )
-            or "Nguồn tồn phòng chưa có dữ liệu cho khoảng ngày này.",
+            or tx("Nguồn tồn phòng chưa có dữ liệu cho khoảng ngày này."),
             "sources": [
                 {
                     "source": report["source"],
@@ -171,7 +213,7 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
     if not report["rows"] or not any(values.get(key) is not None for key in keys):
         return {
             **envelope,
-            "content": "Nguồn báo cáo chưa đủ dữ liệu để kết luận.",
+            "content": tx("Nguồn báo cáo chưa đủ dữ liệu để kết luận."),
             "requiredAction": "reports.view",
         }
     verify_report(tenant_id, plan, report)
@@ -181,29 +223,36 @@ def resolve(tenant_id, plan, *, guide_digest=None, report_reader=None):
     ):
         return {
             **envelope,
-            "content": "Chưa đủ dữ liệu khả năng phục vụ để tính công suất. Không thay mẫu số bằng một giá trị giả định.",
+            "content": tx(
+                "Chưa đủ dữ liệu khả năng phục vụ để tính công suất. Không thay mẫu số bằng một giá trị giả định."
+            ),
             "requiredAction": "reports.view",
         }
     if intent == "summary":
         keys = tuple(LABELS)
     lines = [
-        f"Kỳ {report['start']} → {report['end']} (không bao gồm ngày kết thúc), {report['currency']}; cơ sở tiền tệ gốc."
+        tx(
+            "Kỳ {start} → {end} (không bao gồm ngày kết thúc), {currency}; cơ sở tiền tệ gốc.",
+            start=report["start"],
+            end=report["end"],
+            currency=report["currency"],
+        )
     ]
     for key in keys:
         if key == "reservedOccupancyPercent" and values.get(key) == "unknown":
-            lines.append("Chưa đủ dữ liệu khả năng phục vụ để tính công suất.")
+            lines.append(tx("Chưa đủ dữ liệu khả năng phục vụ để tính công suất."))
             continue
         if values.get(key) is not None:
             unit = (
                 "%"
                 if key == "reservedOccupancyPercent"
-                else "booking"
+                else tx("booking")
                 if key == "bookings"
-                else "đêm phòng"
+                else tx("đêm phòng")
                 if key in {"servedNights", "reservedNights", "capacityNights"}
                 else report["currency"]
             )
-            lines.append(f"{LABELS[key]}: {report['values'][key]} {unit}.")
+            lines.append(f"{tx(LABELS[key])}: {number(report['values'][key])} {unit}.")
     series = report.get("series", [])
     if intent == "summary" and len(series) >= 2:
         lines.extend(summary_lines(plan["metric"], series, report["currency"]))
@@ -240,7 +289,7 @@ def resolve_tasks(tenant_id, plan, *, report_reader=None):
     for task in tasks:
         definition = TOOL_REGISTRY[task["tool"]]
         if definition["handler"] != "read_operational":
-            answer = resolve(
+            answer = _resolve(
                 tenant_id, {**task, "intent": plan["intent"]}, report_reader=report_reader
             )
         else:
@@ -255,15 +304,21 @@ def resolve_tasks(tenant_id, plan, *, report_reader=None):
                     503, "chatbot_source_unverified", "Chưa thể kiểm chứng thống kê nghiệp vụ."
                 )
             scope = (
-                f"Kỳ {task['start']} → {task['end']} (không gồm ngày kết thúc). "
+                tx(
+                    "Kỳ {start} → {end} (không gồm ngày kết thúc). ",
+                    start=task["start"],
+                    end=task["end"],
+                )
                 if task["start"]
-                else "Hiện tại. "
+                else tx("Hiện tại. ")
             )
-            content = scope + f"Có {result['count']} {result['label']}."
+            content = scope + tx(
+                "Có {count} {label}.", count=number(result["count"]), label=tx(result["label"])
+            )
             if task["filter"] != "all":
-                content += f" Trạng thái: {task['filter']}."
+                content += tx(" Trạng thái: {status}.", status=tx(task["filter"]))
             content += "\n" + "\n".join(
-                f"{key}: {value}." for key, value in sorted(result["counts"].items())
+                f"{tx(key)}: {number(value)}." for key, value in sorted(result["counts"].items())
             )
             answer = {
                 "content": content.strip(),
@@ -370,13 +425,13 @@ def compare(tenant_id, plan, *, report_reader=None):
         captured.append(report)
         return report
 
-    first = resolve(tenant_id, first_plan, report_reader=capture)
-    second = resolve(tenant_id, second_plan, report_reader=capture)
+    first = _resolve(tenant_id, first_plan, report_reader=capture)
+    second = _resolve(tenant_id, second_plan, report_reader=capture)
     if not first.get("verification") or not second.get("verification"):
         return {
             "intent": "compare",
             "action": "RESPOND",
-            "content": "Một trong hai kỳ chưa đủ dữ liệu để so sánh.",
+            "content": tx("Một trong hai kỳ chưa đủ dữ liệu để so sánh."),
             "sources": first["sources"] + second["sources"],
             "requiredAction": "reports.view",
             "toolCalls": first.get("toolCalls", []) + second.get("toolCalls", []),
@@ -394,27 +449,42 @@ def compare(tenant_id, plan, *, report_reader=None):
         else None
         for report in captured
     )
-    lines = ["Kỳ gốc:\n" + first["content"], "Kỳ đối chiếu:\n" + second["content"]]
+    lines = [
+        tx("Kỳ gốc:") + "\n" + first["content"],
+        tx("Kỳ đối chiếu:") + "\n" + second["content"],
+    ]
     if current is not None and previous is not None:
         delta = current - previous
         unit = (
-            "điểm phần trăm"
+            tx("điểm phần trăm")
             if key == "reservedOccupancyPercent"
-            else "booking"
+            else tx("booking")
             if key == "bookings"
-            else "đêm phòng"
+            else tx("đêm phòng")
             if key == "reservedNights"
             else plan["currency"]
         )
-        lines.append(f"Chênh lệch {LABELS[key]} (kỳ gốc − kỳ đối chiếu): {delta} {unit}.")
+        lines.append(
+            tx(
+                "Chênh lệch {label} (kỳ gốc − kỳ đối chiếu): {delta} {unit}.",
+                label=tx(LABELS[key]),
+                delta=number(delta),
+                unit=unit,
+            )
+        )
         if key != "reservedOccupancyPercent":
             lines.append(
-                f"Thay đổi tương đối: {(delta * 100 / abs(previous)).quantize(Decimal('0.01'))}%."
+                tx(
+                    "Thay đổi tương đối: {growth}%.",
+                    growth=number((delta * 100 / abs(previous)).quantize(Decimal("0.01"))),
+                )
                 if previous
-                else "Kỳ đối chiếu bằng 0 nên không tính tỷ lệ thay đổi."
+                else tx("Kỳ đối chiếu bằng 0 nên không tính tỷ lệ thay đổi.")
             )
     lines.append(
-        "Đối chiếu tổng của hai kỳ; số ngày có thể khác nhau. Đây là mô tả dữ liệu, chưa xác định nguyên nhân."
+        tx(
+            "Đối chiếu tổng của hai kỳ; số ngày có thể khác nhau. Đây là mô tả dữ liệu, chưa xác định nguyên nhân."
+        )
     )
     return {
         "intent": "compare",
@@ -441,12 +511,12 @@ def summary_lines(metric, series, currency):
             return []
         capacities = [sum(Decimal(row["capacityNights"]) for row in half) for half in halves]
         if any(value <= 0 for value in capacities):
-            return ["Chưa đủ khả năng phục vụ để so sánh xu hướng công suất giữa hai nửa kỳ."]
+            return [tx("Chưa đủ khả năng phục vụ để so sánh xu hướng công suất giữa hai nửa kỳ.")]
         averages = [
             sum(Decimal(row["reservedNights"]) for row in half) * 100 / capacity
             for half, capacity in zip(halves, capacities)
         ]
-        label, unit = "Công suất đặt phòng có trọng số theo khả năng phục vụ", "%"
+        label, unit = tx("Công suất đặt phòng có trọng số theo khả năng phục vụ"), "%"
     else:
         key = (
             "reservedNights"
@@ -460,12 +530,19 @@ def summary_lines(metric, series, currency):
         averages = [
             sum((Decimal(row[key]) for row in half), Decimal(0)) / len(half) for half in halves
         ]
-        label = LABELS[key] + " bình quân/ngày"
-        unit = "đêm phòng" if key == "reservedNights" else currency
+        label = tx(LABELS[key]) + tx(" bình quân/ngày")
+        unit = tx("đêm phòng") if key == "reservedNights" else currency
     first, second = [
         value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP) for value in averages
     ]
-    trend = "tăng" if second > first else "giảm" if second < first else "không đổi"
+    trend = tx("tăng" if second > first else "giảm" if second < first else "không đổi")
     return [
-        f"{label}: nửa đầu kỳ {first} {unit}; nửa sau kỳ {second} {unit} ({trend}). So sánh mô tả dữ liệu, chưa xác định nguyên nhân."
+        tx(
+            "{label}: nửa đầu kỳ {first} {unit}; nửa sau kỳ {second} {unit} ({trend}). So sánh mô tả dữ liệu, chưa xác định nguyên nhân.",
+            label=label,
+            first=number(first),
+            second=number(second),
+            unit=unit,
+            trend=trend,
+        )
     ]

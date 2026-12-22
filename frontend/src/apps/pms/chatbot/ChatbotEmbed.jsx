@@ -3,7 +3,14 @@ import { Send, RotateCcw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { usePms } from '../data/usePms'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
-import { answerTimestamp, conversationInput, visibleAnswerContent } from './context'
+import {
+  answerStatusKey,
+  answerTimestamp,
+  conversationInput,
+  visibleAnswerContent,
+} from './context'
+import ThinkingProgress from './ThinkingProgress.jsx'
+import { useResponseProgress } from './useResponseProgress.js'
 import {
   providerQuestion,
   workspaceAnswer,
@@ -29,8 +36,10 @@ export function ChatConversation({
   workspaceContext = null,
   workspaceScope = null,
   onRefreshWorkspace,
+  responseDelayMs = 12000,
 }) {
   const { t, locale } = useI18n()
+  const progress = useResponseProgress(responseDelayMs)
   const [settings, setSettings] = useState(null)
   const [configVersion, setConfigVersion] = useState(0)
   const [messages, setMessages] = useState([])
@@ -85,6 +94,7 @@ export function ChatConversation({
     if (inFlight.current) return
     inFlight.current = true
     setBusy(true)
+    progress.start()
     setError('')
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 30000)
@@ -97,8 +107,10 @@ export function ChatConversation({
         quiet: true,
       })
       if (mounted.current) {
+        clearTimeout(timer)
         const reply = { ...result.reply, requestId: result.requestId }
         if (
+          reply.status === 'need_clarification' ||
           reply.intent === 'clarify' ||
           (reply.intent === 'documentation' && !reply.sources?.length)
         ) {
@@ -111,6 +123,8 @@ export function ChatConversation({
                 t,
               )
         }
+        await progress.wait()
+        if (!mounted.current) return
         setMessages((previous) => [...previous, reply])
         setPending(null)
       }
@@ -140,6 +154,24 @@ export function ChatConversation({
       clearTimeout(timer)
       inFlight.current = false
       if (mounted.current) setBusy(false)
+      progress.stop()
+    }
+  }
+  async function publishLocal(answer, question, origin = 'workspace') {
+    if (inFlight.current) return
+    inFlight.current = true
+    setBusy(true)
+    setError('')
+    progress.start()
+    setMessages((previous) => [...previous, { role: 'user', content: question.trim(), origin }])
+    setText('')
+    try {
+      await progress.wait()
+      if (mounted.current) setMessages((previous) => [...previous, answer])
+    } finally {
+      inFlight.current = false
+      if (mounted.current) setBusy(false)
+      progress.stop()
     }
   }
   async function submitQuestion(text, local = false) {
@@ -164,10 +196,11 @@ export function ChatConversation({
     if (
       !settings?.available &&
       settings?.calendarAvailable &&
-      (/(?:thang|month)\s*\d/.test(question) || lastReply?.origin === 'calendar')
+      (/(?:thang|month)\s*\d|\d\s*月/.test(question) || lastReply?.origin === 'calendar')
     ) {
       inFlight.current = true
       setBusy(true)
+      progress.start()
       setError('')
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 10000)
@@ -181,12 +214,11 @@ export function ChatConversation({
         })
         if (!mounted.current) return
         if (result.handled) {
-          setMessages((previous) => [
-            ...previous,
-            { role: 'user', content: text.trim() },
-            result.reply,
-          ])
+          clearTimeout(timer)
+          setMessages((previous) => [...previous, { role: 'user', content: text.trim() }])
           setText('')
+          await progress.wait()
+          if (mounted.current) setMessages((previous) => [...previous, result.reply])
           return
         }
       } catch (e) {
@@ -199,6 +231,7 @@ export function ChatConversation({
         clearTimeout(timer)
         inFlight.current = false
         if (mounted.current) setBusy(false)
+        progress.stop()
       }
     }
     const answer =
@@ -209,13 +242,7 @@ export function ChatConversation({
             workspaceAnswer(text, workspaceContext, workspaceScope, t) ||
             (ready && workspaceClarification(text, workspaceContext, workspaceScope, t)))
     if (answer) {
-      setMessages((previous) => [
-        ...previous,
-        { role: 'user', content: text.trim(), origin: 'workspace' },
-        answer,
-      ])
-      setText('')
-      setError('')
+      publishLocal(answer, text)
       return
     }
     if (!ready && (isQuickQuestion(text, t) || (workspaceContext && !providerQuestion(text)))) {
@@ -224,13 +251,7 @@ export function ChatConversation({
     }
     if (!settings?.available) {
       if (ready) {
-        setMessages((previous) => [
-          ...previous,
-          { role: 'user', content: text.trim(), origin: 'workspace' },
-          workspaceClarification(text, workspaceContext, workspaceScope, t),
-        ])
-        setText('')
-        setError('')
+        publishLocal(workspaceClarification(text, workspaceContext, workspaceScope, t), text)
       } else setError(t('chatbot.quickUnavailable'))
       return
     }
@@ -351,7 +372,11 @@ export function ChatConversation({
             message.role === 'assistant' && answerTimestamp(message, workspaceContext?.timezone)
           return (
             <article className={`pms-chat-message is-${message.role}`} key={index}>
-              <span>{message.role === 'user' ? t('chatbot.you') : t('chatbot.title')}</span>
+              <span>
+                {message.role === 'user'
+                  ? t('chatbot.you')
+                  : `${t('chatbot.title')} · ${t(answerStatusKey(message))}`}
+              </span>
               <pre>{visibleAnswerContent(message)}</pre>
               {timestamp && (
                 <p className="pms-chat-source">
@@ -381,11 +406,7 @@ export function ChatConversation({
             </article>
           )
         })}
-        {busy && (
-          <p className="pms-chat-status" role="status">
-            {t('chatbot.thinking')}
-          </p>
-        )}
+        {busy && <ThinkingProgress stage={progress.stage} />}
         <div ref={bottom} />
       </div>
       {error && (

@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 MONTH = re.compile(
-    r"(?<!\w)(?:thang|month)\s*(\d{1,2})(?!\d)(?:\s*(?:nam|year|/)\s*(\d{4})(?!\d)|\s+(\d{4})(?!\d))?"
+    r"(?<!\w)(?:thang|month)\s*(\d{1,2})(?!\d)(?:\s*(?:nam|year|of|/)\s*(\d{4})(?!\d)|\s+(\d{4})(?!\d))?"
 )
 YEAR = re.compile(r"(?<!\w)(?:nam|year)\s*(\d{4})(?!\d)")
 YES = {
@@ -18,13 +18,34 @@ YES = {
     "ok",
     "okay",
     "yes",
+    "是",
+    "是的",
+    "对",
+    "正确",
+    "确认",
+    "好的",
 }
-NO = {"khong", "khong phai", "khong dung", "khong, toi muon nam khac", "no"}
+NO = {
+    "khong",
+    "khong phai",
+    "khong dung",
+    "khong, toi muon nam khac",
+    "no",
+    "不是",
+    "不",
+    "不对",
+    "不是，我想查询其他年份",
+}
 
 
 def month_slot(text, today, previous=None):
     """Resolve a named month, requiring consent for every omitted year."""
     text = text.strip(" .!?。？！，,")
+    text = re.sub(
+        r"(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月",
+        lambda m: f"month {m[2]}" + (f" year {m[1]}" if m[1] else ""),
+        text,
+    )
     found = list(MONTH.finditer(text))
     if found:
         years = set(YEAR.findall(text))
@@ -54,7 +75,7 @@ def month_slot(text, today, previous=None):
             }
     elif previous and not previous.get("invalid"):
         month = previous["month"]
-        if match := re.fullmatch(r"(?:(?:nam|year)\s*)?(\d{4})", text):
+        if match := re.fullmatch(r"(?:(?:nam|year)\s*)?(\d{4})(?:\s*年)?", text):
             year = int(match[1])
         elif not previous.get("confirmed") and text in YES and previous.get("year"):
             year = previous["year"]
