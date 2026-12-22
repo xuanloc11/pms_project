@@ -47,6 +47,36 @@ def interpret(value, question, memory=None, **options):
 
 
 class PlannerTests(unittest.TestCase):
+    def test_missing_period_suggestions_preserve_goal_and_filter(self):
+        value = interpret(
+            document(
+                task(tool="housekeeping.tasks", metric="housekeeping", filter="pending"),
+                intent="clarify",
+                question="Xem trạng thái in_progress?",
+                suggestions=["Xem in_progress", "Xem inspection", "Lấy tất cả hôm nay"],
+            ),
+            "Cho xem các việc đang chờ",
+        )
+        self.assertEqual(value["missingParameters"], ["period"])
+        self.assertEqual(value["suggestedQuestions"], ["Hôm nay", "Ngày mai", "Tuần này"])
+        self.assertNotIn("in_progress", value["content"])
+        self.assertEqual(value["conversationState"]["tasks"][0]["filter"], "pending")
+
+    def test_missing_event_suggestions_use_business_labels_and_selected_language(self):
+        value = planner.interpret(
+            document(
+                task(tool="reservations.activity", metric="reservation_activity"), intent="clarify"
+            ),
+            {"messages": [{"role": "user", "content": "Số booking hôm nay"}], "locale": "en-US"},
+            SYSTEM,
+            now=NOW,
+        )
+        self.assertEqual(value["missingParameters"], ["event"])
+        self.assertEqual(
+            value["suggestedQuestions"],
+            ["Arriving bookings", "Departing bookings", "Bookings with stays"],
+        )
+
     def test_continuation_inherits_compatible_slots_without_full_history(self):
         old = planner.state(
             [
@@ -336,7 +366,8 @@ class PlannerTests(unittest.TestCase):
             "Tiền phòng bao nhiêu?",
         )
         self.assertNotIn("999999", result["content"])
-        self.assertEqual(result["suggestedQuestions"], ["Tháng này"])
+        self.assertIn("Tháng này", result["suggestedQuestions"])
+        self.assertFalse(any("evil.invalid" in item for item in result["suggestedQuestions"]))
 
     def test_uncertain_period_stays_unconfirmed_while_collecting_another_slot(self):
         missing_currency = {**SYSTEM, "currency": ""}

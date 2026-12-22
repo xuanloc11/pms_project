@@ -87,8 +87,10 @@ The payload response_language is the response language, even when the question i
 another language. Changing language never implies changing currency or converting money.
 Do not ask for hotel or information already supplied by the trusted host. Ask one
 focused question at a time; offer at most four useful example replies. A question
-or suggestion must contain no claimed business figures. Do not output chain of
-thought, rationale, business answers or fabricated observations. Documentation
+or suggestion must contain no claimed business figures. Do not expose technical
+field/tool/status names in user-facing questions or suggestions.
+Suggestions must fill the missing slot, not switch to a different goal or filter.
+Do not output chain of thought, rationale, business answers or fabricated observations. Documentation
 has no tasks and uses a matching topic (or none). Return only the strict schema.
 """
 
@@ -274,7 +276,38 @@ def question_text(text, users):
     allowed_numbers = set(re.findall(r"\d+", " ".join(users)))
     if set(re.findall(r"\d+", text)) - allowed_numbers:
         return ""
+    if re.search(r"\b\w+_\w+\b", text) or any(name in text for name in TOOL_REGISTRY):
+        return ""
     return redact(text).strip()
+
+
+def slot_suggestions(missing, tasks):
+    """Offer replies for the next missing slot; free-form interpretation stays semantic."""
+    if not missing:
+        return []
+    slot = missing[0]
+    if slot == "period":
+        operational = tasks and all(
+            task["tool"] in {"housekeeping.tasks", "reservations.activity", "rooms.availability"}
+            for task in tasks
+        )
+        return [
+            tx(item)
+            for item in (
+                ("Hôm nay", "Ngày mai", "Tuần này")
+                if operational
+                else ("Tháng này", "Tháng trước", "Tuần này")
+            )
+        ]
+    if slot == "currency":
+        return ["VND", "USD", "EUR"]
+    if slot == "event":
+        return [
+            tx(item) for item in ("Booking nhận phòng", "Booking trả phòng", "Booking có lưu trú")
+        ]
+    if slot == "comparisonPeriod":
+        return [tx(item) for item in ("So sánh với tháng trước", "So sánh với kỳ trước")]
+    return []
 
 
 def confirmed(memory, message, system=None):
@@ -649,9 +682,8 @@ def _interpret(document, data, system=None, memory=None, *, now=None, user_confi
             "intent": "clarify",
             "content": question_text(document["question"], users) or fallback,
             "missingParameters": missing,
-            "suggestedQuestions": [
-                value for item in document["suggestions"] if (value := question_text(item, users))
-            ],
+            "suggestedQuestions": slot_suggestions(missing, normalized_tasks)
+            or [value for item in document["suggestions"] if (value := question_text(item, users))],
             "conversationState": memory_state,
         }
     return {"intent": intent, "tasks": normalized_tasks, "conversationState": memory_state}

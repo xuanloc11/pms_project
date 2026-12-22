@@ -148,6 +148,12 @@ Múi giờ và tiền tệ mặc định lấy ở server, không hỏi lại kh
 Model cập nhật các slot được người dùng sửa; backend không cho bỏ qua hai ngày
 ISO hoặc một tiền tệ được nêu rõ để tiếp tục dùng giá trị cũ.
 
+Ví dụ trả lời làm rõ được ưu tiên theo slot còn thiếu đã kiểm chứng tại backend:
+kỳ, tiền tệ, event hoặc kỳ đối chiếu. Khi thiếu ngày, gợi ý không đổi nghiệp vụ
+hay trạng thái. Tên tool và trường kỹ thuật không được đưa vào câu hỏi hiển thị.
+Cơ chế này chỉ chọn ví dụ gợi ý; câu nhập tự do vẫn do planner ngữ nghĩa xử lý.
+Xem [kết quả kiểm thử bằng OpenAI thật](chatbot-live-validation.md).
+
 Model xác định ngữ nghĩa `contextMode:continue` khi bổ sung slot, sửa điều kiện,
 tham chiếu kỳ cũ hoặc hỏi chỉ số liên quan; `new` khi chuyển sang yêu cầu độc lập
 hoặc quên ngữ cảnh. Với `new`, backend bỏ state cũ và chỉ kiểm chứng lịch từ câu

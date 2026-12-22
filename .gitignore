@@ -41,6 +41,7 @@ AGENTS.md
 README-VI.md
 /docs/*
 !/docs/chatbot-methodology.md
+!/docs/chatbot-live-validation.md
 
 # Local verification and generated workspace artifacts
 /frontend/.cache/
