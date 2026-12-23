@@ -21,7 +21,7 @@ from .models import ChatbotRequest, utcnow
 MAX_MESSAGES = 12
 MAX_MESSAGE_CHARS = 4000
 MAX_CONTEXT_CHARS = 16000
-POLICY_VERSION = "pms-semantic-2026-12-21-v5"
+POLICY_VERSION = "pms-context-2026-12-22-v8"
 
 
 def available():
@@ -216,7 +216,7 @@ def respond(data, model, *, api_key=None, completion=None):
         api_key=key,
         model=model,
         instructions=planner.INSTRUCTIONS,
-        input_data=json.dumps(planner.payload(data, system, memory), ensure_ascii=False),
+        input_data=planner.user_input(data, system, memory),
         schema=planner.schema(),
         name="pms_business_plan",
     )
@@ -259,6 +259,9 @@ def result(row):
             "content": answer["content"],
             "sources": answer.get("sources", []),
             "intent": answer.get("intent"),
+            "status": answer.get("status"),
+            "requiredData": answer.get("requiredData", []),
+            "contextUpdate": answer.get("conversationState") or {},
             "retrievedAt": answer.get("retrievedAt"),
             "timezone": answer.get("timezone"),
             "action": answer.get("action", "RESPOND"),

@@ -24,7 +24,7 @@ spec.loader.exec_module(support)
 from flask import jsonify, request  # noqa: E402
 
 from pms_api.ai.responses import ProviderError  # noqa: E402
-from pms_api.chatbot import application, service  # noqa: E402
+from pms_api.chatbot import application, hotel_context, service  # noqa: E402
 from pms_api.chatbot.context import prepare  # noqa: E402
 from pms_api.chatbot.models import ChatbotRequest  # noqa: E402, F401
 from pms_api.chatbot.tools import tool_for  # noqa: E402
@@ -92,12 +92,17 @@ def main():
     def synthetic_completion(**arguments):
         import json
 
-        query = json.loads(arguments["input_data"])
+        query = json.loads(arguments["input_data"][0]["content"][0]["text"])
         prepared = prepare(
-            [{"role": "user", "content": text} for text in query["userTurns"]], query["system"]
+            [
+                {"role": "user", "content": text}
+                for text in query["conversation_context"]["recent_user_turns"]
+            ],
+            query["workspace_context"],
         )
         result = {
             "intent": "clarify",
+            "contextMode": "continue",
             "tasks": [],
             "topic": "none",
             "question": "",
@@ -119,7 +124,7 @@ def main():
                 else "",
                 "filter": "all",
                 "event": "",
-                "periodText": query["message"],
+                "periodText": query["user_query"],
             }
             result["tasks"] = [selected]
             if len(period) == 2:
@@ -141,6 +146,18 @@ def main():
 
     # Retain the real context, slot validation and decision engine around the fixture.
     service.complete = synthetic_completion
+
+    real_context_builder = hotel_context.build
+    hotel_context.build = lambda tenant_id, settings, allowed_tools: real_context_builder(
+        tenant_id,
+        settings,
+        allowed_tools,
+        readers={
+            "rooms": lambda *_: {"totalActive": 2 if tenant_id == "hotel-a" else 4},
+            "reservations": lambda *_: {"expectedArrivalsToday": 1},
+            "housekeeping": lambda *_: {"overdueOpenTasks": 0},
+        },
+    )
 
     @support.security.require_tenant("reports.view")
     def synthetic_report(tenant_id, plan):

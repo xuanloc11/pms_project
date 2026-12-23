@@ -9,7 +9,7 @@ from common import ApiError
 
 from ..extensions import db
 from ..security import payload, require_tenant
-from . import service
+from . import hotel_context, service
 from .application import resolve
 from .models import ChatbotRequest, utcnow
 from .tools import authorize_replay
@@ -35,13 +35,15 @@ def context_preview(tenant_id):
         return jsonify(handled=False)
     # This endpoint only returns clarification. It never reads business reports,
     # persists prompts, reserves paid usage, or accepts client identity/settings.
-    answer = resolve(tenant_id, plan)
+    answer = resolve(tenant_id, plan, locale=data["locale"])
     return jsonify(
         handled=True,
         reply={
             "role": "assistant",
             "origin": "calendar",
             "intent": answer["intent"],
+            "status": answer["status"],
+            "requiredData": answer["requiredData"],
             "content": answer["content"],
             "action": answer["action"],
             "sources": [],
@@ -94,6 +96,7 @@ def messages(tenant_id):
     }
     if memory:
         provider_data["_state"] = memory
+    provider_data["_hotelContext"] = hotel_context.build(tenant_id, settings, allowed_tools)
     # Persist quota/idempotency before transport, and release the tenant lock.
     db.session.commit()
     answer, failure = None, None
@@ -145,6 +148,7 @@ def messages(tenant_id):
                 tenant_id,
                 answer,
                 guide_digest=current_app.config.get("CHATBOT_APPROVED_GUIDE_SHA256"),
+                locale=data["locale"],
             )
         except ApiError as error:
             saved.status, saved.error_code = "failed", error.code

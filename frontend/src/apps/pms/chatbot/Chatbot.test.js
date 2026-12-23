@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { withDraftDom } from '../../../shared/drafts/testDom.js'
-import { conversationInput, embedPath } from './context.js'
+import { answerStatusKey, conversationInput, embedPath } from './context.js'
 import { dictionaries } from '../../../shared/i18n/core.js'
 
 async function withChatDom(callback) {
@@ -11,6 +11,17 @@ async function withChatDom(callback) {
     await callback(env)
   })
 }
+
+test('assistant labels distinguish clarification, unavailable data and verified results', () => {
+  assert.equal(
+    answerStatusKey({ status: 'need_clarification' }),
+    'chatbot.response.needClarification',
+  )
+  assert.equal(answerStatusKey({ status: 'need_data' }), 'chatbot.response.needData')
+  assert.equal(answerStatusKey({ status: 'unsupported' }), 'chatbot.response.unsupported')
+  assert.equal(answerStatusKey({ status: 'success' }), 'chatbot.progress.result')
+  assert.equal(answerStatusKey({ intent: 'clarify' }), 'chatbot.response.needClarification')
+})
 
 test('chatbot labels exist consistently in all supported languages', () => {
   const expected = Object.keys(dictionaries.vi)
@@ -117,7 +128,9 @@ test('conversation sends user input once and renders the answer as inert text', 
       calls.push(options)
       return { reply: { role: 'assistant', content: '<script>alert("unsafe")</script>' } }
     }
-    const mounted = await mount(React.createElement(ChatConversation, { request }))
+    const mounted = await mount(
+      React.createElement(ChatConversation, { responseDelayMs: 0, request }),
+    )
     const textarea = mounted.container.querySelector('textarea')
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
@@ -149,6 +162,7 @@ test('server clarification buttons send immediately and preserve conversation', 
             ? {
                 role: 'assistant',
                 intent: 'clarify',
+                status: 'need_clarification',
                 action: 'CLARIFY',
                 content: 'Chọn kỳ báo cáo',
                 suggestedQuestions: ['Tháng trước'],
@@ -161,7 +175,9 @@ test('server clarification buttons send immediately and preserve conversation', 
               },
       }
     }
-    const mounted = await mount(React.createElement(ChatConversation, { request }))
+    const mounted = await mount(
+      React.createElement(ChatConversation, { responseDelayMs: 0, request }),
+    )
     const textarea = mounted.container.querySelector('textarea')
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
@@ -175,6 +191,7 @@ test('server clarification buttons send immediately and preserve conversation', 
       (button) => button.textContent === 'Tháng trước',
     )
     assert.ok(suggestion)
+    assert.match(mounted.container.querySelector('.is-assistant').textContent, /Cần làm rõ/)
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
         textarea,
@@ -205,7 +222,9 @@ test('checking a failed request preserves its intent and does not append the use
       if (keys.length === 1) throw new Error('Connection interrupted')
       return { reply: { role: 'assistant', content: 'Recovered answer' } }
     }
-    const mounted = await mount(React.createElement(ChatConversation, { request }))
+    const mounted = await mount(
+      React.createElement(ChatConversation, { responseDelayMs: 0, request }),
+    )
     const textarea = mounted.container.querySelector('textarea')
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
@@ -234,7 +253,9 @@ test('an unconfigured assistant disables sending and never fabricates a response
       calls.push(path)
       return { available: false }
     }
-    const mounted = await mount(React.createElement(ChatConversation, { request }))
+    const mounted = await mount(
+      React.createElement(ChatConversation, { responseDelayMs: 0, request }),
+    )
     assert.equal(mounted.container.querySelector('button[type="submit"]').disabled, true)
     assert.match(mounted.container.textContent, /Trợ lý chưa được quản trị viên bật/)
     assert.deepEqual(calls, ['/chatbot/config'])
@@ -265,7 +286,7 @@ test('month-year clarification works without an AI key and keeps user confirmati
         },
       }
     }
-    const view = await mount(React.createElement(ChatConversation, { request }))
+    const view = await mount(React.createElement(ChatConversation, { responseDelayMs: 0, request }))
     const textarea = view.container.querySelector('textarea')
     assert.equal(textarea.disabled, false)
     async function type(value) {
@@ -314,6 +335,7 @@ test('workspace suggestion renders a sourced answer without a provider request e
     }
     const mounted = await mount(
       React.createElement(ChatConversation, {
+        responseDelayMs: 0,
         request,
         workspaceContext,
         workspaceScope: { tenantId: 'a', actorId: 'owner', role: 'HOTEL_OWNER' },
@@ -356,7 +378,7 @@ test('report replies hide old source lines and show the source retrieval time', 
               timezone: 'Asia/Ho_Chi_Minh',
             },
           }
-    const view = await mount(React.createElement(ChatConversation, { request }))
+    const view = await mount(React.createElement(ChatConversation, { responseDelayMs: 0, request }))
     const textarea = view.container.querySelector('textarea')
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(
@@ -394,7 +416,7 @@ test('free business phrasing uses AI and server references preserve memory for s
         },
       }
     }
-    const view = await mount(React.createElement(ChatConversation, { request }))
+    const view = await mount(React.createElement(ChatConversation, { responseDelayMs: 0, request }))
     const input = view.container.querySelector('textarea')
     for (const text of ['Đội dọn dẹp còn những việc gì cần làm?', 'Ngày mai']) {
       await act(async () => {
@@ -434,7 +456,12 @@ test('unmatched workspace queries offer a question that answers on click without
       return { available: false }
     }
     const view = await mount(
-      React.createElement(ChatConversation, { request, workspaceContext, workspaceScope }),
+      React.createElement(ChatConversation, {
+        responseDelayMs: 0,
+        request,
+        workspaceContext,
+        workspaceScope,
+      }),
     )
     const textarea = view.container.querySelector('textarea')
     await act(async () => {

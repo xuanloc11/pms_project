@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from pms_api.currencies import HOTEL_CURRENCY_CODES
 from pms_api.security import ROLE_ACTIONS
 
 from .workspace_records import workspace_records
@@ -116,8 +117,6 @@ def workspace_context(snapshot, *, tenant_id, actor_id, role, now=None):
             "end": today,
             "currency": currency,
         }
-        if allowed("reports.view", "REPORTS_BASIC")
-        and currency
-        in {"VND", "USD", "EUR", "CNY", "GBP", "JPY", "KRW", "AUD", "CAD", "THB", "SGD"}
+        if allowed("reports.view", "REPORTS_BASIC") and currency in HOTEL_CURRENCY_CODES
         else None,
     }

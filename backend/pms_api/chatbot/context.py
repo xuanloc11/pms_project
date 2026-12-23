@@ -45,10 +45,10 @@ PERIODS = {
     "today": r"hom nay|toi nay|\btoday\b|tonight|今天",
     "tomorrow": r"ngay mai|\btomorrow\b|明天",
     "yesterday": r"hom qua|\byesterday\b|昨天",
-    "current_week": r"tuan (?:nay|hien tai)|this week|current week",
-    "previous_week": r"tuan (?:truoc|vua roi)|last week|previous week",
-    "current_month": r"thang (?:nay|hien tai)|this month|current month|本月",
-    "previous_month": r"thang (?:truoc|vua roi)|last month|previous month|上月",
+    "current_week": r"tuan (?:nay|hien tai)\b|this week\b|current week\b",
+    "previous_week": r"tuan (?:truoc|vua roi)\b|last week\b|previous week\b",
+    "current_month": r"thang (?:nay|hien tai)\b|this month\b|current month\b|本月",
+    "previous_month": r"thang (?:truoc|vua roi)\b|last month\b|previous month\b|上月",
 }
 
 
@@ -105,6 +105,13 @@ def prepare(messages, system=None, *, now=None):
         # A refund/payment how-to is documentation, not a write request.
         blocked = bool(BLOCKED.search(text)) or ("huy" in query["terms"] and not how)
         periods = [key for key, pattern in PERIODS.items() if re.search(pattern, text)]
+        # A qualified portion of a period must not become the entire calendar week/month.
+        # Let the semantic planner propose these ranges and request confirmation.
+        if re.search(
+            r"\b(?:cuoi|dau|giua|nua)\s+(?:tuan|thang)\b|\b(?:weekend|half|beginning|end of|early|late)\b|周末|月末|月初|旬",
+            text,
+        ):
+            periods = []
         comparison = bool(re.search(r"so sanh|compare|comparison", text))
         calendar = month_slot(text, today, previous.get("calendar") if previous else None)
         followup = bool(

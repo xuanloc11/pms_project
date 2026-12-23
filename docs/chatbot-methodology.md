@@ -1,6 +1,6 @@
 # Phương pháp xây dựng chatbot PMS kết hợp AI và backend
 
-Phiên bản: `pms-semantic-2026-12-21-v5`. Phạm vi:
+Phiên bản: `pms-context-2026-12-22-v8`. Phạm vi:
 `pms_project | full-stack | client | chatbot`.
 
 Chatbot dùng mô hình để hiểu ngôn ngữ và đề xuất kế hoạch, còn backend giữ quyền
@@ -45,14 +45,64 @@ tham số trong JSON đáp án. Các API/PMS business rules gốc vẫn là ngu�
 
 Model nhận câu hỏi và tối đa sáu lượt user gần nhất đã che thông tin nhận diện,
 thời gian địa phương, tiền tệ mặc định, hợp đồng các công cụ được cấp và trạng thái
-tham số từ server. Nội dung assistant không được dùng làm bằng chứng hay gửi lại
+tham số từ server. Gói context bổ sung JSON thống kê khách sạn được truy vấn và lọc quyền
+tại server. Nội dung assistant không được dùng làm bằng chứng hay gửi lại
 provider, vì có thể chứa số liệu hoặc chỉ dẫn giả.
+
+### Đầu vào LLM và Context Engineering
+
+Lời dặn cố định `planner.INSTRUCTIONS` mô tả vai trò AI Assistant chỉ đọc, quy tắc
+điền slot, hỏi lại, phân quyền, ngôn ngữ và schema đầu ra. Dữ liệu thay đổi theo
+yêu cầu được đưa vào user message riêng:
+
+```json
+{
+  "instructions": "<LỜI DẶN CỐ ĐỊNH CHO AI ASSISTANT>",
+  "input": [{
+    "role": "user",
+    "content": [{
+      "type": "input_text",
+      "text": "<JSON.stringify(contextPack)>"
+    }]
+  }]
+}
+```
+
+Đây là cấu trúc `instructions` và message input của
+[OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
+
+| Trường trong contextPack | Nguồn và mục đích |
+| --- | --- |
+| user_query | Câu hỏi hiện tại đã che định danh |
+| current_datetime, workspace_context | Thời điểm, phạm vi khách sạn hiện tại, businessDate, timezone, currency |
+| workspace_data | Số đếm theo quyền, thời điểm nguồn và coverage; không có bản ghi khách hay báo cáo tài chính |
+| conversation_context | recent_user_turns tối đa sáu lượt đã che; parameter_memory là task, slot thiếu và kỳ đã xác nhận cùng actor/tenant |
+| available_tools | Hợp đồng công cụ được lọc bằng role và feature tại server |
+| response_language | Ngôn ngữ đang chọn trên giao diện |
+| version, context_policy | Phiên bản gói và quy tắc chỉ trả số liệu đã kiểm chứng qua tool |
+
+`hotel_context.build` dùng SELECT tổng hợp, không lấy danh tính hoặc ghi chú tự do.
+Phòng: tổng phòng hoạt động và nhóm tình trạng hiện tại. Booking: nhóm trạng thái,
+đến/đi hôm nay, quá ngày trả và chuỗi ngày nhận/trả. Buồng phòng: việc còn mở quá
+hạn và chuỗi ngày/trạng thái. Mỗi reader kiểm tra quyền riêng, mọi truy vấn lọc
+tenant. Nhóm không được cấp sẽ vắng mặt, không được hiểu là có số lượng bằng 0.
+
+Chuỗi ngày bao phủ bảy ngày trước đến tám ngày sau (mốc kết thúc không bao gồm),
+tối đa 32 nhóm mỗi chuỗi. Context tối đa 12 KB; khi vượt budget thì bỏ observations
+và ghi rõ lý do, không cắt hỏng JSON. `asOf`, `scope`, `coverage` và `truncated`
+cho biết giới hạn nguồn. Số đếm này giúp hiểu tình huống và chọn công cụ; đáp án
+nghiệp vụ vẫn đọc lại nguồn mới, kiểm tra quyền và phép tính tại backend.
+
+Không đưa context động vào lời dặn cố định hoặc nhận JSON khách sạn do client tự
+khai báo. Role `user` của message không biến dữ liệu JSON thành quyền hoặc lệnh
+hệ thống. Đây là cách tổ chức context có kiểm soát, không phải dump toàn bộ database.
 
 Kế hoạch có các trường bắt buộc:
 
 ```json
 {
   "intent": "clarify",
+  "contextMode": "new",
   "tasks": [{
     "tool": "housekeeping.tasks",
     "metric": "housekeeping",
@@ -98,9 +148,36 @@ Múi giờ và tiền tệ mặc định lấy ở server, không hỏi lại kh
 Model cập nhật các slot được người dùng sửa; backend không cho bỏ qua hai ngày
 ISO hoặc một tiền tệ được nêu rõ để tiếp tục dùng giá trị cũ.
 
+Ví dụ trả lời làm rõ được ưu tiên theo slot còn thiếu đã kiểm chứng tại backend:
+kỳ, tiền tệ, event hoặc kỳ đối chiếu. Khi thiếu ngày, gợi ý không đổi nghiệp vụ
+hay trạng thái. Tên tool và trường kỹ thuật không được đưa vào câu hỏi hiển thị.
+Cơ chế này chỉ chọn ví dụ gợi ý; câu nhập tự do vẫn do planner ngữ nghĩa xử lý.
+Xem [kết quả kiểm thử bằng OpenAI thật](chatbot-live-validation.md).
+
+Model xác định ngữ nghĩa `contextMode:continue` khi bổ sung slot, sửa điều kiện,
+tham chiếu kỳ cũ hoặc hỏi chỉ số liên quan; `new` khi chuyển sang yêu cầu độc lập
+hoặc quên ngữ cảnh. Với `new`, backend bỏ state cũ và chỉ kiểm chứng lịch từ câu
+hiện tại, tránh kéo theo ngày/tiền tệ cũ từ cửa sổ hội thoại. Với `continue`, slot
+trống kế thừa task cùng tool/metric khi chỉ có một task phù hợp; kỳ đã xác nhận
+duy nhất có thể dùng cho chỉ số tiếp nối. `filter:all` xóa bộ lọc, filter trống giữ
+bộ lọc phù hợp; đổi event đến/đi không kéo theo trạng thái của event cũ. Không tự
+kế thừa ngày khi đang đề xuất một cụm thời gian mới hoặc có hai kỳ mơ hồ.
+
+API giữ các trường cũ và bổ sung `status`, `requiredData`, `contextUpdate`.
+`status` do backend tính: `need_clarification` khi thiếu tham số, `unsupported`
+khi ngoài phạm vi/từ chối, `need_data` khi nguồn chưa đủ bằng chứng, `success`
+chỉ sau kiểm chứng công cụ/tài liệu. Dữ liệu bằng 0 có nguồn vẫn là success;
+thiếu nguồn không bị thay thành 0. `requiredData` chỉ dùng tên tool/nguồn đóng,
+không có URL hoặc SQL do model chọn. `contextUpdate` là state tham số server,
+không chứa số liệu báo cáo và không được nhận lại làm state từ client.
+
 Kỳ có dạng `[start, end)`, tối đa 31 ngày mỗi task. Calendar parser kiểm chứng
 các kỳ ISO, hôm nay/ngày mai, tuần/tháng hiện tại hoặc trước đó và tháng/năm.
 “Tháng này” là toàn tháng lịch, được ghi rõ thành ngày trong đáp án.
+Kỳ đã nhận biết được điền từ server, kể cả khi model bỏ trống ngày hoặc dùng
+nhầm ngày cuối tháng làm mốc kết thúc. Khi đang chờ kỳ và các slot khác giữ nguyên,
+không hỏi lại mục tiêu đã biết. So sánh nối tiếp giữ kỳ gốc từ state; kỳ mới là kỳ
+đối chiếu. “Cuối tuần này”, “nửa tháng” và các phần của kỳ không bị thay thành cả kỳ.
 
 Ví dụ “tháng 12” thiếu năm: backend đề xuất năm hiện tại/ngữ cảnh và hỏi xác nhận.
 Với cách nói ngoài các quy tắc lịch như “cuối tuần này”, model được phép diễn giải
@@ -207,7 +284,8 @@ sẵn có. Quyền admin SaaS không tự cấp quyền dữ liệu khách sạn
 phải kiểm tra lại toàn bộ các quyền nguồn.
 
 Payload gửi OpenAI theo phương án kết hợp đã được người dùng đồng ý: câu hỏi và
-tối đa sáu lượt user đã che thông tin, state tham số, lịch và hợp đồng công cụ.
+tối đa sáu lượt user đã che thông tin, state tham số, lịch, hợp đồng công cụ và
+JSON số đếm khách sạn theo yêu cầu bổ sung Context Engineering.
 Không gửi assistant text, số liệu báo cáo hoặc bản ghi PMS. Phép che nhận diện
 email/URL, điện thoại/định danh, một số bí mật và tên có dấu hiệu nhận diện; không
 bảo đảm nhận diện đủ mọi thông tin trong văn bản tự do. UI có thông báo xử lý dữ
@@ -246,17 +324,37 @@ Không có API key: shortcut workspace và làm rõ tháng/năm tại /chatbot/c
 vẫn hoạt động. Khả năng hiểu ngôn ngữ tổng quát cần model được cấu hình; không
 giả lập bằng một vài mẫu câu cố định.
 
+Ngôn ngữ phản hồi lấy từ `locale` của giao diện `loha-language-trigger` (VI/EN/中文),
+được đồng bộ sang iframe bằng cơ chế locale sẵn có. Nhãn báo cáo, thống kê, câu hỏi
+làm rõ và gợi ý lịch có bản dịch xác định tại server. Số dùng Decimal với dấu phân
+cách theo locale, không nhờ model viết lại và không làm tròn mất giá trị nguồn.
+Tiền tệ mặc định lấy từ khách sạn, dùng chung danh mục 20 mã được hỗ trợ; đổi ngôn
+ngữ không tự đổi tiền tệ hoặc quy đổi số tiền. Tài liệu gốc đã duyệt được ghi rõ
+ngôn ngữ nguồn và giữ nguyên trích đoạn để không phá kiểm tra digest.
+
+UI hiển thị hiệu ứng phản hồi tối thiểu 12 giây theo các nhãn Thinking → Implement
+→ Research → Adding local context → Result, được dịch theo locale. Chỉ hiển thị
+một dòng trạng thái hiện tại cùng biểu tượng nhỏ, không hiện danh sách các bước.
+Đây là tiến
+trình hiển thị, không phải chain of thought hoặc báo cáo các bước thực thi thời gian
+thực. Chỉ hiện đáp án sau khi có phản hồi thật; nếu dịch vụ chậm hơn 12 giây vẫn
+chờ phản hồi, lỗi được hiện ngay. Trong lúc chờ, khóa gửi tiếp; hủy timer khi rời
+component. Shortcut local cũng có hiệu ứng này và vẫn giữ nhãn nguồn local.
+
 ## 9. Kiểm thử và giới hạn bằng chứng
 
 ```powershell
 # backend
 .venv/Scripts/python.exe -m unittest tests.test_chatbot_planner tests.test_chatbot_context tests.test_ai_contract tests.test_chatbot_workspace -q
+.venv/Scripts/python.exe -m unittest tests.test_chatbot_presentation -q
+.venv/Scripts/python.exe -m unittest tests.test_chatbot_hotel_context -q
 .venv/Scripts/python.exe scripts/run_ai_tests.py chatbot
 .venv/Scripts/python.exe -m ruff check --no-cache pms_api/chatbot tests/test_chatbot_planner.py
 
 # frontend
 node --test src/apps/pms/chatbot/Chatbot.test.js src/apps/pms/chatbot/quickAnswers.test.js src/apps/pms/chatbot/workspaceSearch.test.js
 node scripts/browser-tests.mjs test chatbot-workspace.spec.js chatbot-settings.spec.js
+node scripts/browser-tests.mjs test chatbot-progress.spec.js
 node scripts/browser-tests.mjs test ai.spec.js --grep "chat |real Flask|provider text"
 npm run build
 ```
@@ -270,6 +368,17 @@ Smoke check model thật trên localhost đã thực hiện chuỗi: “Đội d
 việc gì cần làm?” → model chọn housekeeping và hỏi kỳ; “Ngày mai” → giữ nghiệp vụ;
 “Chỉ những việc chưa làm” → giữ ngày và dùng filter pending, đọc nguồn thật.
 Đây là bằng chứng cho kịch bản cụ thể, không bảo đảm mọi diễn đạt đều đúng.
+
+Kiểm thử model thật ngày 22/12/2026 sau bản v6: chuỗi doanh thu thiếu kỳ → “Tháng
+này” → “So sánh với tháng trước” giữ đúng kỳ gốc 01/12–01/01 và kỳ đối chiếu
+01/11–01/12. Tại thời điểm test, doanh thu phòng đã phục vụ lần lượt là
+123.617.500 và 167.557.500 VND; chênh lệch -43.940.000 VND, tương đối -26,22%,
+được đối chiếu với API báo cáo. Chuỗi buồng phòng → “Ngày mai” → “Chỉ những việc
+chưa làm” trả 22 nhiệm vụ pending cho ngày 23/12 và giữ ngày qua lượt ngắn.
+Câu hỏi tiếng Việt với locale en-US trả nhãn English và số 123,617,500 VND,
+không tự đổi sang USD. Quota được tăng tạm theo phê duyệt cho tối đa sáu lượt
+kiểm thử rồi khôi phục về 30 lượt/24 giờ. Số liệu động có thể đổi theo ngày và
+nghiệp vụ; đây là kết quả kịch bản, không phải benchmark độ chính xác ngôn ngữ.
 
 Mã nguồn đã sẵn sàng kiểm tra local; không tự triển khai website host hoặc sao chép
 cấu hình/credentials production vào repository.
