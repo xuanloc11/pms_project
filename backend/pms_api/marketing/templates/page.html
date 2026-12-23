@@ -31,6 +31,17 @@
           {% if section.type in ('hero', 'contact') and page.cta.url %}<a class="cta" href="{{ page.cta.url }}" rel="noopener noreferrer">{{ page.cta.label }}</a>{% endif %}
         </div>
         {% if section.imageUrl and section.get('layout') != 'background' %}<img src="{{ section.imageUrl }}" alt="{{ section.imageAlt }}" loading="{{ 'eager' if section.type == 'hero' else 'lazy' }}" referrerpolicy="no-referrer">{% endif %}
+        {% if section.get('items') %}
+        <ul class="items items-{{ section.itemLayout.style }}" style="--cols: {{ section.itemLayout.columns }}">
+          {% for card in section['items'] %}
+          <li class="item">
+            {% if card.imageUrl %}<img src="{{ card.imageUrl }}" alt="{{ card.imageAlt }}" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+            {% if card.heading %}<h3>{{ card.heading }}</h3>{% endif %}
+            {% if card.body %}<p class="item-body">{{ card.body }}</p>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
       </div>
     </section>
     {% endfor %}

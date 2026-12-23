@@ -34,6 +34,7 @@ async function withBuilder(callback) {
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
+    FileReader: dom.window.FileReader,
     navigator: dom.window.navigator,
     IS_REACT_ACT_ENVIRONMENT: true,
   }
@@ -363,5 +364,90 @@ test('autosave keeps typing during an in-flight revision and undo survives savin
     assert.equal(field.value, 'An Nhiên')
     await click(button('Làm lại'))
     assert.equal(field.value, 'An Nhiên Resort')
+  })
+})
+
+test('card layouts, uploads, ordering, removal and undo persist as paired draft fields', async () => {
+  await withBuilder(async ({ container, render, settle, click }) => {
+    const { act } = await import('react')
+    const draft = documentFixture()
+    draft.sections.push({
+      ...draft.sections[0],
+      id: 'amenities-main',
+      type: 'amenities',
+      heading: 'Tiện ích',
+    })
+    let page = {
+      name: 'Hotel A',
+      version: 1,
+      revisionNumber: 1,
+      workingRevisionId: 'r1',
+      document: draft,
+    }
+    const marketingRequest = async (path, options) => {
+      if (path === '/templates') return { templates: [], aiAvailable: false }
+      if (path.endsWith('/preview')) return { html: '' }
+      if (path === '/assets') return { url: '/assets/card.jpg' }
+      if (path.endsWith('/revisions')) {
+        page = {
+          ...page,
+          document: options.body.document,
+          version: page.version + 1,
+          revisionNumber: page.revisionNumber + 1,
+          workingRevisionId: 'r' + (page.version + 1),
+        }
+      }
+      return page
+    }
+    await render({ marketingRequest, tenantId: 'hotel-a', authGeneration: 1 })
+    await settle()
+    const button = (label) =>
+      Array.from(container.querySelectorAll('button')).find(
+        (el) => el.getAttribute('aria-label') === label || el.textContent.trim() === label,
+      )
+    const save = async () => {
+      await click(button('Lưu nháp'))
+      return page.document.sections[1]
+    }
+    assert.equal(container.querySelector('.hotel-hero [aria-label^="Chia cột"]'), null)
+    await click(button('Chia cột · Tiện ích'))
+    const initial = await save()
+    assert.deepEqual(initial.itemLayout, { style: 'grid', columns: 3 })
+    assert.equal(initial.items.length, 3)
+    for (const card of initial.items) {
+      assert.match(card.id, /^item-[a-z0-9]+$/)
+      assert.deepEqual(card, { id: card.id, heading: '', body: '', imageUrl: '', imageAlt: '' })
+    }
+    await click(button('Cột'))
+    await click(button('2'))
+    for (let i = 3; i < 12; i++) await click(button('Thêm thẻ'))
+    assert.equal(button('Thêm thẻ').disabled, true)
+    const full = await save()
+    assert.deepEqual(full.itemLayout, { style: 'columns', columns: 2 })
+    assert.equal(new Set(full.items.map((card) => card.id)).size, 12)
+    await click(button('Đưa thẻ 1 sang phải · Tiện ích'))
+    await click(button('Xóa thẻ 3 · Tiện ích'))
+    const input = container.querySelector('[aria-label="Ảnh thẻ 2 · Tiện ích"]')
+    Object.defineProperty(input, 'files', {
+      value: [new window.File(['test'], 'card.png', { type: 'image/png' })],
+    })
+    await act(async () => {
+      input.dispatchEvent(new window.Event('change', { bubbles: true }))
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    })
+    const edited = await save()
+    assert.equal(edited.imageUrl, '')
+    assert.deepEqual(edited.items, [
+      full.items[1],
+      { ...full.items[0], imageUrl: '/assets/card.jpg' },
+      ...full.items.slice(3),
+    ])
+    await click(button('Bỏ chia cột'))
+    await click(button('Xóa tất cả thẻ'))
+    const cleared = await save()
+    assert.equal('items' in cleared, false)
+    assert.equal('itemLayout' in cleared, false)
+    await click(button('Hoàn tác'))
+    assert.deepEqual(await save(), edited)
   })
 })

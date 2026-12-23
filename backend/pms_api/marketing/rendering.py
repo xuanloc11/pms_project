@@ -7,7 +7,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .documents import checksum, validate_document
 
-RENDERER_VERSION = "marketing-4"
+RENDERER_VERSION = "marketing-5"
 ROOT = Path(__file__).resolve().parent
 ENV = Environment(
     loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(("html",))
@@ -34,8 +34,10 @@ def render_page(document, public_url, *, image_resolver=None):
         if rendered["brand"].get("logoUrl"):
             rendered["brand"]["logoUrl"] = image_resolver(rendered["brand"]["logoUrl"])
         for section in rendered["sections"]:
-            if section["visible"] and section["imageUrl"]:
-                section["imageUrl"] = image_resolver(section["imageUrl"])
+            if section["visible"]:
+                for content in (section, *section.get("items", [])):
+                    if content["imageUrl"]:
+                        content["imageUrl"] = image_resolver(content["imageUrl"])
     html = ENV.get_template("page.html").render(page=rendered, canonical=public_url, css=css)
     manifest_hash = checksum(
         {

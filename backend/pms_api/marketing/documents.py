@@ -143,6 +143,8 @@ def validate_document(document):
             keys += ("layout",)
             if item["layout"] not in ("right", "left", "background", "wide"):
                 invalid("Bố cục khối không được hỗ trợ.")
+        if isinstance(item, dict) and "items" in item:
+            keys += ("items", "itemLayout")
         fields(item, keys, "khối")
         section_id = text(item["id"], 60, "Mã khối")
         if not SLUG.fullmatch(section_id) or section_id in ids:
@@ -164,6 +166,36 @@ def validate_document(document):
                 "imageAlt": text(item["imageAlt"], 240, "Mô tả ảnh", required=False),
             }
         )
+        if "items" in item:
+            layout = item["itemLayout"]
+            fields(layout, ("style", "columns"), "bố cục thẻ")
+            if (
+                item["type"] == "hero"
+                or layout["style"] not in ("columns", "grid")
+                or type(layout["columns"]) is not int
+                or layout["columns"] not in (2, 3, 4)
+            ):
+                invalid("Bố cục thẻ không hợp lệ cho khối này.")
+            if not isinstance(item["items"], list) or len(item["items"]) > 12:
+                invalid("Mỗi khối có tối đa 12 thẻ.")
+            cards = []
+            card_ids = set()
+            for card in item["items"]:
+                fields(card, ("id", "heading", "body", "imageUrl", "imageAlt"), "thẻ")
+                card_id = text(card["id"], 60, "Mã thẻ")
+                if not SLUG.fullmatch(card_id) or card_id in card_ids:
+                    invalid("Mã thẻ phải hợp lệ và không được trùng trong khối.")
+                card_ids.add(card_id)
+                cards.append(
+                    {
+                        "id": card_id,
+                        "heading": text(card["heading"], 120, "Tiêu đề thẻ", required=False),
+                        "body": text(card["body"], 1000, "Nội dung thẻ", required=False),
+                        "imageUrl": safe_url(card["imageUrl"], image=True, optional=True),
+                        "imageAlt": text(card["imageAlt"], 240, "Mô tả ảnh thẻ", required=False),
+                    }
+                )
+            result["sections"][-1].update(items=cards, itemLayout=layout.copy())
     visible = [s for s in result["sections"] if s["visible"]]
     if hero_count != 1 or not visible or visible[0]["type"] != "hero":
         invalid("Trang cần đúng một khối mở đầu hiển thị ở vị trí đầu tiên.")
@@ -179,18 +211,25 @@ def publish_errors(document):
     if document["brand"].get("logoUrl") and not ASSET_URL.fullmatch(document["brand"]["logoUrl"]):
         errors.append("Tải logo lên để cố định trong bản xuất bản.")
     for section in document["sections"]:
-        if section["visible"] and not section["body"] and not section["imageUrl"]:
+        if not section["visible"]:
+            continue
+        if not section["body"] and not section["imageUrl"] and not section.get("items"):
             errors.append(f"Bổ sung nội dung hoặc ẩn khối {section['heading']} trước khi duyệt.")
-        if (
-            section["visible"]
-            and section["imageUrl"]
-            and not ASSET_URL.fullmatch(section["imageUrl"])
-        ):
+        if section["imageUrl"] and not ASSET_URL.fullmatch(section["imageUrl"]):
             errors.append(
                 f"Tải ảnh lên cho khối {section['heading']} để cố định ảnh trong bản xuất bản."
             )
-        if section["visible"] and section["imageUrl"] and not section["imageAlt"]:
+        if section["imageUrl"] and not section["imageAlt"]:
             errors.append(f"Bổ sung mô tả ảnh cho khối {section['heading']}.")
+        for card in section.get("items", []):
+            if not card["heading"]:
+                errors.append(f"Bổ sung tiêu đề thẻ trong khối {section['heading']}.")
+            if card["imageUrl"] and not ASSET_URL.fullmatch(card["imageUrl"]):
+                errors.append(
+                    f"Tải ảnh thẻ lên cho khối {section['heading']} để cố định ảnh trong bản xuất bản."
+                )
+            if card["imageUrl"] and not card["imageAlt"]:
+                errors.append(f"Bổ sung mô tả ảnh thẻ trong khối {section['heading']}.")
     if "{{" in canonical(document) or "}}" in canonical(document):
         errors.append("Thay các biến mẫu còn thiếu trước khi duyệt.")
     return errors

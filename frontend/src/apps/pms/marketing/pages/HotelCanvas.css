@@ -474,3 +474,118 @@
 .mk-builder .hotel-tools .hotel-tool {
   padding-inline: 6px;
 }
+
+.hotel-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 36px;
+}
+@container (min-width:761px) {
+  .hotel-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width:1025px) {
+  .hotel-cards {
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  }
+}
+.hotel-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.hotel-cards[data-style='grid'] .hotel-card {
+  background: var(--hotel-soft);
+  border: 1px solid color-mix(in srgb, var(--hotel-accent) 20%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.hotel-cards[data-style='grid'] .hotel-card-copy {
+  padding: 16px 20px;
+}
+.hotel-cards[data-style='columns'] {
+  column-gap: 40px;
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.hotel-cards[data-style='columns'] .hotel-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -20px;
+  border-left: 1px solid;
+  opacity: 0.3;
+}
+.hotel-backdrop ~ .hotel-cards {
+  color: white;
+}
+.hotel-backdrop ~ .hotel-cards[data-style='grid'] .hotel-card {
+  background: rgb(7 20 32 / 65%);
+  border-color: #ffffff59;
+}
+.hotel-backdrop ~ .hotel-cards textarea::placeholder {
+  color: inherit;
+}
+.mk-canvas .hotel-card-photo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font:
+    14px system-ui,
+    sans-serif;
+  min-height: 48px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.hotel-card-photo input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.hotel-card-photo:focus-within {
+  outline: 2px solid var(--mk-blue);
+  outline-offset: -3px;
+}
+.hotel-card-photo img {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.hotel-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  flex: 1;
+}
+.hotel-card-heading {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.hotel-card-actions,
+.hotel-card-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  font:
+    13px system-ui,
+    sans-serif;
+}
+.hotel-card-alt label {
+  min-width: 0;
+  flex: 1;
+}
+.hotel-card-actions {
+  margin-top: auto;
+  justify-content: end;
+}
+.hotel-card-actions .hotel-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

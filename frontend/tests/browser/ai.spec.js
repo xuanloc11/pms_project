@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { test, expect } from '@playwright/test'
 
 const headers = { 'X-CSRF-Token': 'csrf', 'Idempotency-Key': 'browser-fixture' }
@@ -11,6 +12,43 @@ async function openEditor(page) {
   await page.goto('/tests/browser/index.html')
   await page.getByRole('link', { name: 'Chỉnh sửa', exact: true }).first().click()
   await expect(page.getByRole('button', { name: 'Xem trước & duyệt', exact: true })).toBeVisible()
+}
+
+const publicBody = 'Approved synthetic public information'
+
+function blockBody(page, name) {
+  return page.getByRole('textbox', { name: `Nội dung · ${name}`, exact: true })
+}
+
+function templateBlocks(template) {
+  const shared = ['Mở đầu', 'Giới thiệu', 'Ưu đãi', 'Liên hệ']
+  return template === 'campaign'
+    ? shared
+    : [...shared, 'Hạng phòng', 'Tiện ích', 'Thư viện ảnh', 'Câu hỏi thường gặp']
+}
+
+async function completeTemplate(page, template, description) {
+  for (const name of templateBlocks(template)) {
+    await blockBody(page, name).fill(publicBody)
+  }
+  const tools = page.getByRole('button', { name: 'Bố cục, thêm khối & AI', exact: true })
+  if (await tools.isVisible()) await tools.click()
+  await page.getByText('Thương hiệu & SEO', { exact: true }).click()
+  await page.getByLabel('Mô tả SEO', { exact: true }).fill(description)
+  await page.getByLabel('Liên kết nút chính', { exact: true }).fill('tel:+84901234567')
+}
+
+function jobStatus(page) {
+  return page
+    .getByRole('complementary', { name: 'Yêu cầu AI và bố cục', exact: true })
+    .getByRole('status')
+}
+
+async function requestPage(page, prompt) {
+  await page.getByText('Tạo với AI', { exact: true }).click()
+  await page.getByLabel('Yêu cầu của bạn', { exact: true }).fill(prompt)
+  await page.getByRole('button', { name: 'Tạo toàn trang', exact: true }).click()
+  await expect(jobStatus(page)).toContainText('Đang chờ AI xử lý')
 }
 
 async function publishFromEditor(page) {
@@ -112,7 +150,10 @@ test('real Flask boundaries reject CSRF, tenant access and report access by desk
   await page.getByLabel('Câu hỏi của bạn').fill(payload.messages[0].content)
   await page.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Bạn không có quyền')
-  await expect(page.getByRole('link', { name: 'Mở báo cáo thông thường' })).toBeHidden()
+  await expect(
+    page.getByRole('link', { name: 'Mở báo cáo thông thường', exact: true }),
+  ).toHaveCount(0)
+  await expect(page.locator('a[href="/id/reports"]')).toHaveCount(0)
   await expect(page.locator('.is-assistant')).toHaveCount(0)
 })
 
@@ -140,7 +181,7 @@ test('builder saves and reloads, requires review, isolates live snapshot and unp
   page,
 }) => {
   await openEditor(page)
-  await page.getByLabel('Tiêu đề', { exact: true }).fill('Bản công khai được duyệt')
+  await page.getByLabel('Tiêu đề · Mở đầu', { exact: true }).fill('Bản công khai được duyệt')
   await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
   const publicUrl = await publishFromEditor(page)
   const original = await page.request.get(publicUrl)
@@ -148,7 +189,7 @@ test('builder saves and reloads, requires review, isolates live snapshot and unp
   const originalHtml = await original.text()
   expect(originalHtml).toContain('Bản công khai được duyệt')
   await page.getByRole('button', { name: 'Quay lại chỉnh sửa' }).click()
-  await page.getByLabel('Tiêu đề', { exact: true }).fill('Bản nháp mới vẫn riêng tư')
+  await page.getByLabel('Tiêu đề · Mở đầu', { exact: true }).fill('Bản nháp mới vẫn riêng tư')
   await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
   expect(await (await page.request.get(publicUrl)).text()).toBe(originalHtml)
   await page.getByRole('button', { name: 'Gỡ trang', exact: true }).click()
@@ -160,23 +201,24 @@ test('builder saves and reloads, requires review, isolates live snapshot and unp
   expect((await page.request.get(publicUrl)).status()).toBe(404)
   await page.getByRole('link', { name: 'MARKETING', exact: true }).click()
   await page.getByRole('link', { name: 'Chỉnh sửa', exact: true }).first().click()
-  await expect(page.getByLabel('Tiêu đề', { exact: true })).toHaveValue('Bản nháp mới vẫn riêng tư')
+  await expect(page.getByLabel('Tiêu đề · Mở đầu', { exact: true })).toHaveValue(
+    'Bản nháp mới vẫn riêng tư',
+  )
 })
 
 test('AI remains a proposal until Apply and never publishes automatically', async ({ page }) => {
   await openEditor(page)
   await page.clock.install()
-  const previous = await page.getByRole('textbox', { name: 'Nội dung', exact: true }).inputValue()
-  await page.getByLabel('Yêu cầu của bạn').fill('Use only approved synthetic public facts')
-  await page.getByRole('button', { name: 'Tạo toàn trang', exact: true }).click()
+  const previous = await blockBody(page, 'Mở đầu').inputValue()
+  await requestPage(page, 'Use only approved synthetic public facts')
   await page.request.post('/__test__/process-ai', { data: { mode: 'success' } })
   await expect(page.getByRole('button', { name: 'Áp dụng đề xuất', exact: true })).toBeVisible()
   await page.clock.fastForward(30001)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Nội dung', exact: true })).toHaveValue(previous)
+  await expect(blockBody(page, 'Mở đầu')).toHaveValue(previous)
   await expect(page.getByRole('link', { name: 'Mở trang công khai' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Áp dụng đề xuất', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Nội dung', exact: true })).toHaveValue(
+  await expect(blockBody(page, 'Mở đầu')).toHaveValue(
     'Đề xuất tổng hợp từ dữ liệu giả lập được duyệt.',
   )
   await expect(page.getByRole('link', { name: 'Mở trang công khai' })).toHaveCount(0)
@@ -188,12 +230,11 @@ for (const mode of ['failure', 'timeout', 'queue-timeout']) {
     const publicUrl = await publishFromEditor(page)
     const before = await (await page.request.get(publicUrl)).text()
     await page.getByRole('button', { name: 'Quay lại chỉnh sửa' }).click()
-    const draft = await page.getByRole('textbox', { name: 'Nội dung', exact: true }).inputValue()
-    await page.getByLabel('Yêu cầu của bạn').fill('Synthetic error condition')
-    await page.getByRole('button', { name: 'Tạo toàn trang', exact: true }).click()
+    const draft = await blockBody(page, 'Mở đầu').inputValue()
+    await requestPage(page, 'Synthetic error condition')
     await page.request.post('/__test__/process-ai', { data: { mode } })
-    await expect(page.locator('.mk-job')).toContainText(/Không thể|Chưa xác định/)
-    await expect(page.getByRole('textbox', { name: 'Nội dung', exact: true })).toHaveValue(draft)
+    await expect(jobStatus(page)).toContainText(/Không thể|Chưa xác định/)
+    await expect(blockBody(page, 'Mở đầu')).toHaveValue(draft)
     expect(await (await page.request.get(publicUrl)).text()).toBe(before)
   })
 }
@@ -201,9 +242,8 @@ for (const mode of ['failure', 'timeout', 'queue-timeout']) {
 test('browser stops waiting after 30 seconds when no AI worker is running', async ({ page }) => {
   await openEditor(page)
   await page.clock.install()
-  await page.getByLabel('Yêu cầu của bạn').fill('Wait without an AI worker')
-  await page.getByRole('button', { name: 'Tạo toàn trang', exact: true }).click()
-  await expect(page.locator('.mk-job')).toBeVisible()
+  await requestPage(page, 'Wait without an AI worker')
+  await expect(jobStatus(page)).toBeVisible()
   await page.clock.fastForward(30001)
   await expect(page.getByRole('alert')).toContainText('30 giây')
   await expect(page.getByRole('button', { name: 'Tạo toàn trang', exact: true })).toBeEnabled()
@@ -222,15 +262,7 @@ for (const tenant of ['hotel-a', 'hotel-b']) {
       await expect(
         page.getByRole('button', { name: 'Xem trước & duyệt', exact: true }),
       ).toBeVisible()
-      for (const block of await page.locator('.mk-outline-select').all()) {
-        await block.click()
-        await page
-          .getByRole('textbox', { name: 'Nội dung', exact: true })
-          .fill('Approved synthetic public information')
-      }
-      await page.locator('summary').filter({ hasText: 'Thương hiệu' }).click()
-      await page.getByLabel('Mô tả SEO').fill('Approved synthetic public description')
-      await page.getByLabel('Liên kết nút chính').fill('tel:+84901234567')
+      await completeTemplate(page, template, 'Approved synthetic public description')
       const saved = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
@@ -248,9 +280,9 @@ for (const tenant of ['hotel-a', 'hotel-b']) {
         })
         .getByRole('link', { name: 'Chỉnh sửa', exact: true })
         .click()
-      await expect(page.getByRole('textbox', { name: 'Nội dung', exact: true })).toHaveValue(
-        'Approved synthetic public information',
-      )
+      for (const name of templateBlocks(template)) {
+        await expect(blockBody(page, name)).toHaveValue(publicBody)
+      }
       const publicUrl = await publishFromEditor(page)
       expect((await page.request.get(publicUrl)).status()).toBe(200)
       await page.getByRole('button', { name: 'Quay lại chỉnh sửa' }).click()
@@ -278,15 +310,7 @@ for (const template of ['hotel', 'campaign', 'retreat']) {
       await expect(
         page.getByRole('button', { name: 'Xem trước & duyệt', exact: true }),
       ).toBeVisible()
-      for (const block of await page.locator('.mk-outline-select').all()) {
-        await block.click()
-        await page
-          .getByRole('textbox', { name: 'Nội dung', exact: true })
-          .fill('Approved synthetic public information')
-      }
-      await page.locator('summary').filter({ hasText: 'Thương hiệu' }).click()
-      await page.getByLabel('Mô tả SEO').fill('Approved synthetic description')
-      await page.getByLabel('Liên kết nút chính').fill('tel:+84901234567')
+      await completeTemplate(page, template, 'Approved synthetic description')
       await page.getByRole('button', { name: 'Lưu nháp', exact: true }).click()
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

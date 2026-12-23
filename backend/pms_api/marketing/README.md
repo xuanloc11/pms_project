@@ -10,6 +10,11 @@ khối: hero, about, rooms, amenities, gallery, offers, faq, contact. Có thêm/
 sắp xếp, bật/tắt, nội dung, ảnh tải lên, alt text, theme/màu chủ đạo, logo, SEO,
 CTA điện thoại/email/HTTPS và preview máy tính/điện thoại.
 
+Mỗi khối ngoài hero có thể thêm đồng thời `items` (0–12 thẻ, mỗi thẻ có `id`
+duy nhất trong khối, `heading`, `body`, `imageUrl`, `imageAlt`) và `itemLayout`
+(`style` là `columns` hoặc `grid`, `columns` là 2, 3 hoặc 4). AI giữ nguyên thẻ
+theo ID khối. Có thể để trống tiêu đề thẻ khi lưu nháp.
+
 ## AI và thông tin kinh doanh
 
 AI gọi OpenAI Responses API từ backend với JSON Schema strict và `store:false`.
