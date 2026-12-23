@@ -32,8 +32,11 @@ jobs:
           python -m venv "$RUNNER_TEMP/pms-audit"
           python -m pip --python "$RUNNER_TEMP/pms-audit/bin/python" install --require-hashes --only-binary=:all: -r requirements-audit.txt
       - name: Audit Python application and audit-tool dependencies
+        # CVE-2026-137940 (Pillow ImageMath divide/modulo): no patched release as of
+        # 2026-12-23 and the application does not use ImageMath. Remove this
+        # exception once a fixed Pillow is pinned.
         run: |
-          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements.txt -r requirements-dev.txt
+          "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off --ignore-vuln CVE-2026-137940 -r requirements.txt -r requirements-dev.txt
           "$RUNNER_TEMP/pms-audit/bin/python" -m pip_audit --disable-pip --require-hashes --strict --progress-spinner off -r requirements-installer.txt -r requirements-audit.txt
       - name: Install application dependencies with verified hashes
         run: |

@@ -39,6 +39,7 @@ class EvaluationTests(unittest.TestCase):
         complete.return_value = (
             {
                 "intent": "documentation",
+                "contextMode": "new",
                 "topic": case["expected"]["topic"],
                 "tasks": [],
                 "suggestions": [],
