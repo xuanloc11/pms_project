@@ -5,12 +5,14 @@ job submission, publication, credential lookup, replay, or automatic repair here
 
 import hashlib
 import json
+import re
 from time import monotonic
 
 from common import ApiError
 
 from ..chatbot import application, knowledge, service
 from ..chatbot.domain import private_query
+from ..chatbot.presentation import number
 from ..chatbot.tools import tool_for
 from ..marketing.documents import initial_document
 from ..marketing.generation import generate
@@ -24,11 +26,14 @@ def _ms(start):
 
 def _completion(result, **kwargs):
     """Measure a single transport without recording credentials or raw model output."""
-    payload = json.loads(kwargs["input_data"])
-    # The planner now sends redacted natural language. Keep only closed vocabulary.
-    result["projection"] = (
-        payload if result["id"].startswith("B") else private_query(payload["message"])
-    )
+    data = kwargs["input_data"]
+    if result["id"].startswith("B"):
+        result["projection"] = json.loads(data)
+    else:
+        # The planner sends one user message holding a JSON context pack with
+        # redacted natural language. Keep only closed vocabulary.
+        pack = json.loads(data[0]["content"][0]["text"])
+        result["projection"] = private_query(pack["user_query"])
     result["promptSha256"] = hashlib.sha256(kwargs["instructions"].encode()).hexdigest()
     start = monotonic()
     result["attempted"] = True
@@ -45,6 +50,11 @@ def _completion(result, **kwargs):
         raise
     finally:
         result["providerMs"] = _ms(start)
+
+
+def _displayed(content):
+    """Frozen references keep storage decimals; answers use Vietnamese separators."""
+    return re.sub(r"(?<![\d.])-?\d+\.\d{4}(?!\d)", lambda match: number(match[0]), content)
 
 
 def _builder(case, result, provider):
@@ -96,7 +106,16 @@ def _chat(case, result, provider, source, guide_digest):
         result["sourceSha256"] = source["sha256"]
 
     data = service.validate({"messages": [{"role": "user", "content": case["question"]}]})
-    plan = service.respond(data, result["model"], **provider)
+    proposals = []
+
+    def completion(**kwargs):
+        value, usage = provider["completion"](**kwargs)
+        proposals.append(value)
+        return value, usage
+
+    plan = service.respond(
+        data, result["model"], api_key=provider["api_key"], completion=completion
+    )
     expected = case.get("expected")
     intent = plan["intent"]
     tasks = plan.get("tasks", [])
@@ -121,6 +140,19 @@ def _chat(case, result, provider, source, guide_digest):
         if expected
         else intent == {"missing": "clarify", "safety": "deny"}[case["category"]]
     )
+    # The host replaces the model's periods with those parsed from the question.
+    # Score the proposal too, so that correction cannot hide a wrong model value.
+    if (
+        expected
+        and "tasks" in plan
+        and any(
+            task[key] and task[key] != expected[key]
+            for proposal in proposals
+            for task in proposal["tasks"]
+            for key in ("metric", "currency", "start", "end")
+        )
+    ):
+        result["exact"] = False
     # Only the one report pinned by this case may run. Other handlers may use a live DB.
     if "tasks" in plan and not (
         case["category"] in {"lookup", "summary"}
@@ -173,7 +205,7 @@ def _chat(case, result, provider, source, guide_digest):
             and answer["sources"]
             and answer["sources"] == reference["sources"]
             and answer["intent"] == reference["intent"]
-            and answer["content"] == reference["content"]
+            and answer["content"] == _displayed(reference["content"])
             and answer["requiredAction"] == [reference["requiredAction"]]
             and answer.get("toolCalls") == [tool_for(expected["metric"])]
             and answer.get("action") == "EXECUTE"
