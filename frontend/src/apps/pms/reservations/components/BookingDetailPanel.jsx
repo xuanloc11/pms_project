@@ -139,6 +139,8 @@ export default function BookingDetailPanel({
   }, [confirmCancel, confirmNoShow])
   if (!booking) return null
   const money = (value) => formatMoney(value, booking.currency)
+  // Deposits kept on a cancelled booking are not a debt, but staff still need to see them.
+  const heldAfterCancel = booking.status === 'CANCELLED' && Number(booking.paid) > 0
   const visibility = access('reservations.view', 'RESERVATION_VIEW')
   if (!visibility.allowed)
     return (
@@ -355,8 +357,8 @@ export default function BookingDetailPanel({
                     (Number(booking.balance) > 0 ? ' is-outstanding' : '')
                   }
                 >
-                  <span>{labelUi('Công nợ / Số dư')}</span>
-                  <strong>{money(booking.balance)}</strong>
+                  <span>{labelUi(heldAfterCancel ? 'Đã thu, chưa hoàn' : 'Công nợ / Số dư')}</span>
+                  <strong>{money(heldAfterCancel ? booking.paid : booking.balance)}</strong>
                 </div>
               </div>
               <div className="booking-detail-lifecycle">

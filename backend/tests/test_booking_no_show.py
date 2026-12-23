@@ -1,6 +1,7 @@
 """No-show closes inventory without silently posting or refunding money."""
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -119,6 +120,60 @@ class BookingNoShowTests(DomainTestCase):
         self.assertTrue(
             any(event["details"].get("to") == "NO_SHOW" for event in result.json["history"])
         )
+
+    def test_cancelled_unpaid_booking_owes_nothing(self):
+        row = self.booking()
+        self.assertGreater(Decimal(row["balance"]), 0)
+        path = f"/reservations/{row['id']}"
+        result = self.request("post", path + "/status", json={"status": "CANCELLED"})
+        self.assertEqual(result.status_code, 200, result.json)
+        for current in (result.json, self.request("get", path).json):
+            self.assertEqual(current["balance"], "0.0000")
+            self.assertEqual(current["paid"], "0.0000")
+            self.assertEqual(current["total"], row["total"])
+        listed = next(
+            item
+            for item in self.request("get", "/workspace").json["bookings"]
+            if item["id"] == row["id"]
+        )
+        self.assertEqual(listed["balance"], "0.0000")
+        payment = self.request(
+            "post",
+            path + "/payments",
+            json={"amount": "10", "methodId": "cash-a", "fundId": "fund-a"},
+            key="after-cancel",
+        )
+        self.assertEqual(payment.status_code, 409, payment.json)
+        self.assertEqual(payment.json["error"]["code"], "stay_closed")
+
+    def test_cancelled_deposit_stays_visible_and_refundable_without_debt(self):
+        row = self.booking()
+        path = f"/reservations/{row['id']}"
+        deposit = self.request(
+            "post",
+            path + "/payments",
+            json={"amount": "50", "methodId": "cash-a", "fundId": "fund-a"},
+            key="cancel-deposit",
+        )
+        self.assertEqual(deposit.status_code, 201, deposit.json)
+        result = self.request("post", path + "/status", json={"status": "CANCELLED"})
+        self.assertEqual(result.status_code, 200, result.json)
+        self.assertEqual(result.json["paid"], "50.0000")
+        self.assertEqual(result.json["balance"], "0.0000")
+        payment_id = result.json["payments"][0]["id"]
+        for amount, key, paid in (
+            ("20", "refund-part", "30.0000"),
+            ("30", "refund-rest", "0.0000"),
+        ):
+            refund = self.request(
+                "post",
+                path + f"/payments/{payment_id}/refund",
+                json={"amount": amount, "reason": "Cancelled booking"},
+                key=key,
+            )
+            self.assertEqual(refund.status_code, 201, refund.json)
+            self.assertEqual(refund.json["paid"], paid)
+            self.assertEqual(refund.json["balance"], "0.0000")
 
     def test_no_show_uses_hotel_local_date_and_rejects_future_arrivals(self):
         start = datetime(2026, 11, 15).date()

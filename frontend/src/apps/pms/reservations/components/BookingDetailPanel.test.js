@@ -97,6 +97,33 @@ test('booking detail protects in-memory drafts and pending writes', async (t) =>
     )
 
     await t.test(
+      'cancelled bookings show no debt but keep collected deposits visible',
+      async () => {
+        const summary = () => [
+          document.querySelector('.booking-detail-balance span').textContent,
+          document.querySelector('.booking-detail-balance strong').textContent,
+          document.querySelector('.booking-detail-balance').classList.contains('is-outstanding'),
+        ]
+        const cancelled = { ...booking, status: 'CANCELLED', balance: '0.0000' }
+
+        let editor = await setup({ bookings: [{ ...cancelled, paid: '0.0000' }] })
+        assert.deepEqual(summary(), ['Công nợ / Số dư', '0 ₫', false])
+        await editor.unmount()
+
+        const deposit = { id: 'pay-1', amount: '50000', refunded: '0', createdAt: null }
+        editor = await setup({
+          bookings: [{ ...cancelled, paid: '50000.0000', payments: [deposit] }],
+        })
+        assert.deepEqual(summary(), ['Đã thu, chưa hoàn', '50.000 ₫', false])
+        await click(button('Thanh toán'))
+        const refund = button('Hoàn tiền')
+        assert.ok(refund)
+        assert.equal(refund.closest('fieldset').disabled, false)
+        await editor.unmount()
+      },
+    )
+
+    await t.test(
       'foreign balances and nightly prices follow their currency format across UI languages',
       async () => {
         const { getLocale, setLocale } = await load('/src/shared/i18n/store.js')

@@ -215,6 +215,8 @@ When creating a booking or attaching an existing guest, profile fields must matc
 the selected current guest (409 `stale_guest` otherwise); editing a profile is done
 through a booking already linked to that guest.
 POST `/reservations/<id>/status` `{status,expectedVersion}`; POST `/rooms/<number>/condition` `{condition}`.
+A `CANCELLED` booking accepts no new charge or payment, so its `balance` is never
+positive; `total` and `paid` are unchanged and collected money stays refundable.
 `CONFIRMED -> NO_SHOW` is permitted only on or after check-in in the hotel's
 timezone. Booking JSON adds nullable `noShowAt`. NO_SHOW is terminal for stay
 edits/check-in; it releases room inventory and cancels this reservation's open
