@@ -28,7 +28,7 @@
     "framer-motion": "^13.1.1",
     "lucide-react": "^1.38.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8",
+    "react-dom": "^19.3.1",
     "react-is": "^19.3.0",
     "react-router-dom": "^7.18.7",
     "recharts": "^3.10.1"
@@ -36,7 +36,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.0",
     "happy-dom": "^21.0.4",
     "jsdom": "^31.3.0",
