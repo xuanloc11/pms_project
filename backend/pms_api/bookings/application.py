@@ -142,6 +142,12 @@ def reservation_json(row, data=None, *, redact=False):
     paid = sum((payment.amount for payment in payments), Decimal(0)) - sum(
         (refund.amount for refund in refunds), Decimal(0)
     )
+    # A cancelled stay can no longer be charged or collected, so nothing is owed on it.
+    # Money already collected stays in "paid" and remains refundable. NO_SHOW keeps its
+    # balance: staff may still collect it (see financial_open).
+    balance = total - paid
+    if row.status == "CANCELLED":
+        balance = min(balance, Decimal(0))
     actors = data[User]
 
     def refund_json(refund):
@@ -168,7 +174,7 @@ def reservation_json(row, data=None, *, redact=False):
         "checkOut": iso(row.check_out),
         "total": decimal_text(total),
         "paid": decimal_text(paid),
-        "balance": decimal_text(total - paid),
+        "balance": decimal_text(balance),
         "currency": row.currency,
         "baseCurrency": row.base_currency,
         "exchangeRate": str(row.exchange_rate),
