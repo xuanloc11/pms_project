@@ -1,13 +1,9 @@
-import { LoaderCircle, ClipboardList, Search, Layers, Check } from 'lucide-react'
 import { useI18n } from '../../../shared/i18n/useI18n.js'
 
-const stages = ['thinking', 'implement', 'research', 'localContext', 'result']
-const icons = [LoaderCircle, ClipboardList, Search, Layers, Check]
+const characters = Array.from('search...')
 
-export default function ThinkingProgress({ stage }) {
+export default function ThinkingProgress() {
   const { t } = useI18n()
-  const current = stage ?? 0
-  const Icon = icons[current]
   return (
     <div
       className="pms-chat-thinking"
@@ -15,15 +11,13 @@ export default function ThinkingProgress({ stage }) {
       aria-live="polite"
       aria-label={t('chatbot.thinking')}
     >
-      <div className="pms-chat-thinking-caption">
-        <Icon
-          size={15}
-          strokeWidth={1.4}
-          aria-hidden="true"
-          className={current === 0 ? 'is-spinning' : undefined}
-        />
-        <span>{t(`chatbot.progress.${stages[current]}`)}</span>
-      </div>
+      <span className="pms-chat-search-wave" aria-hidden="true">
+        {characters.map((character, index) => (
+          <span key={index} style={{ '--wave-delay': `${index * 70}ms` }}>
+            {character}
+          </span>
+        ))}
+      </span>
     </div>
   )
 }

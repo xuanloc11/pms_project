@@ -133,26 +133,33 @@
   color: #8a9098;
   font-size: 12px;
 }
-.pms-chat-thinking-caption {
-  display: flex;
+.pms-chat-search-wave {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
   font-weight: 400;
+  white-space: nowrap;
 }
-.pms-chat-thinking-caption svg {
-  flex-shrink: 0;
+.pms-chat-search-wave > span {
+  display: inline-block;
+  animation: pms-search-wave 1.4s ease-in-out infinite;
+  animation-delay: var(--wave-delay);
 }
-.pms-chat-thinking .is-spinning {
-  animation: pms-thinking-spin 1.6s linear infinite;
-}
-@keyframes pms-thinking-spin {
-  to {
-    transform: rotate(360deg);
+@keyframes pms-search-wave {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.55;
+  }
+  20% {
+    transform: translateY(-3px);
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pms-chat-thinking .is-spinning {
+  .pms-chat-search-wave > span {
     animation: none;
+    opacity: 1;
   }
 }
 .pms-chat-message {

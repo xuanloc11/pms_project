@@ -4,7 +4,7 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post('/__test__/reset')).ok()).toBeTruthy()
 })
 
-test('thinking animation lasts twelve seconds, blocks duplicates and reveals the actual reply', async ({
+test('search wave lasts twelve seconds, blocks duplicates and reveals the actual reply', async ({
   page,
 }) => {
   await page.goto('/tests/browser/index.html?view=chat&thinking')
@@ -26,12 +26,17 @@ test('thinking animation lasts twelve seconds, blocks duplicates and reveals the
   await response
   await expect(page.locator('.pms-chat-thinking')).toBeVisible()
   await expect(page.locator('.pms-chat-thinking ol')).toHaveCount(0)
-  await expect(page.locator('.pms-chat-thinking')).toHaveText('Suy nghĩ')
+  await expect(page.locator('.pms-chat-thinking')).toHaveText('search...')
+  await expect(page.locator('.pms-chat-search-wave > span')).toHaveCount(9)
+  await expect(page.locator('.pms-chat-search-wave > span').first()).toHaveCSS(
+    'animation-name',
+    'pms-search-wave',
+  )
   await expect(page.getByRole('button', { name: 'Gửi', exact: true })).toBeDisabled()
   await expect(page.locator('.is-assistant')).toHaveCount(0)
-  for (const label of ['Lập kế hoạch', 'Tra cứu', 'Kết hợp ngữ cảnh local']) {
+  for (let phase = 0; phase < 3; phase++) {
     await page.clock.fastForward(3000)
-    await expect(page.locator('.pms-chat-thinking')).toHaveText(label)
+    await expect(page.locator('.pms-chat-thinking')).toHaveText('search...')
     await expect(page.locator('.is-assistant')).toHaveCount(0)
   }
   await page.clock.fastForward(3000)

@@ -406,7 +406,7 @@ export function ChatConversation({
             </article>
           )
         })}
-        {busy && <ThinkingProgress stage={progress.stage} />}
+        {busy && <ThinkingProgress />}
         <div ref={bottom} />
       </div>
       {error && (
