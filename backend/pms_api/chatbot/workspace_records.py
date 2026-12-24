@@ -24,20 +24,21 @@ def workspace_records(snapshot, allowed):
             [row for row in masters.get(key, []) if row.get("active") is not False], fields
         )
 
-    sections["hotel"] = project(
-        [settings],
-        (
-            "name",
-            "address",
-            "phone",
-            "contactEmail",
-            "website",
-            "checkInTime",
-            "checkOutTime",
-            "timezone",
-            "currency",
-        ),
-    )
+    if allowed("settings.view"):
+        sections["hotel"] = project(
+            [settings],
+            (
+                "name",
+                "address",
+                "phone",
+                "contactEmail",
+                "website",
+                "checkInTime",
+                "checkOutTime",
+                "timezone",
+                "currency",
+            ),
+        )
     types = {row["id"]: row.get("name", "") for row in masters.get("roomTypes", []) if "id" in row}
     type_prices = {
         row["id"]: row.get("price") for row in masters.get("roomTypes", []) if "id" in row

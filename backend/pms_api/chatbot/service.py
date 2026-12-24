@@ -21,7 +21,7 @@ from .models import ChatbotRequest, utcnow
 MAX_MESSAGES = 12
 MAX_MESSAGE_CHARS = 4000
 MAX_CONTEXT_CHARS = 16000
-POLICY_VERSION = "pms-context-2026-12-22-v8"
+POLICY_VERSION = "pms-private-stays-2026-12-24-v9"
 
 
 def available():
@@ -204,11 +204,19 @@ def calendar_plan(data, system=None):
     return None
 
 
-def respond(data, model, *, api_key=None, completion=None):
+def respond(data, model, *, api_key=None, completion=None, private_selection=None):
     system, memory = data.get("_system"), data.get("_state")
+    # private_selection is a separate host argument. It is never part of data,
+    # instructions, schema, user_input or the arguments passed to complete().
+    memory = planner.public_memory(memory) if memory else None
     selected = planner.confirmed(memory, data["messages"][-1]["content"], system)
     if selected:
-        return planner.interpret(selected, data, system, memory, user_confirmed=True)
+        result = planner.interpret(selected, data, system, memory, user_confirmed=True)
+        if private_selection is not None:
+            from .stays import bind_plan
+
+            result = bind_plan(result, selected, private_selection, data.get("locale", "vi"))
+        return result
     key = api_key if api_key is not None else getattr(runtime().state, "chatbot_api_key", None)
     if key is None:
         key = effective()["key"]
@@ -221,7 +229,12 @@ def respond(data, model, *, api_key=None, completion=None):
         name="pms_business_plan",
     )
     try:
-        return planner.interpret(plan, data, system, memory)
+        result = planner.interpret(plan, data, system, memory)
+        if private_selection is not None:
+            from .stays import bind_plan
+
+            result = bind_plan(result, plan, private_selection, data.get("locale", "vi"))
+        return result
     except ValueError, TypeError, KeyError:
         raise ProviderError("invalid_intent") from None
 
@@ -257,11 +270,12 @@ def result(row):
         "reply": {
             "role": "assistant",
             "content": answer["content"],
+            "privateData": bool(answer.get("privateData")),
             "sources": answer.get("sources", []),
             "intent": answer.get("intent"),
             "status": answer.get("status"),
             "requiredData": answer.get("requiredData", []),
-            "contextUpdate": answer.get("conversationState") or {},
+            "contextUpdate": planner.public_memory(answer.get("conversationState")),
             "retrievedAt": answer.get("retrievedAt"),
             "timezone": answer.get("timezone"),
             "action": answer.get("action", "RESPOND"),

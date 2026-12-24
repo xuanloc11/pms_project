@@ -162,7 +162,7 @@ def build(tenant_id, settings, allowed_tools, *, now=None, readers=None):
     }
     tool_domains = {
         "rooms": {"rooms.status", "rooms.availability"},
-        "reservations": {"reservations.activity"},
+        "reservations": {"reservations.activity", "reservations.details"},
         "housekeeping": {"housekeeping.tasks"},
     }
     for domain, tools in tool_domains.items():

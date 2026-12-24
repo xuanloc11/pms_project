@@ -1392,6 +1392,7 @@
   "chatbot.progress.research": "Research",
   "chatbot.progress.localContext": "Adding local context",
   "chatbot.progress.result": "Result",
+  "chatbot.prompt.currentStays": "Who is staying in which rooms, and what are their check-in and check-out dates?",
   "chatbot.response.needClarification": "Clarification needed",
   "chatbot.response.needData": "More data needed",
   "chatbot.response.unsupported": "Unsupported request",

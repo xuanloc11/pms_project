@@ -56,7 +56,12 @@ export function ChatConversation({
     ...workspaceSuggestions(workspaceContext, workspaceScope, t),
   ]
   const localReady = workspaceReady(workspaceContext, workspaceScope) && suggestions.length > 0
-  const reportPrompts = reportSuggestions(workspaceContext, workspaceScope, t)
+  const reportPrompts = [
+    ...(settings?.tools?.includes('reservations.details')
+      ? [{ key: 'currentStays', text: t('chatbot.prompt.currentStays') }]
+      : []),
+    ...reportSuggestions(workspaceContext, workspaceScope, t),
+  ]
   const mounted = useRef(true),
     inFlight = useRef(false),
     bottom = useRef(null)

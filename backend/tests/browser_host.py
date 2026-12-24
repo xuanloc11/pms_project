@@ -20,6 +20,13 @@ fixture = BACKEND / "pms_api/marketing/tests/test_marketing.py"
 spec = importlib.util.spec_from_file_location("browser_sqlite_fixture", fixture)
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
+support.entitlement_fixture.ACTION_FEATURES = {
+    "rooms.view": "ROOM_DIAGRAM",
+    "reservations.view": "RESERVATION_VIEW",
+    "housekeeping.view": "HOUSEKEEPING",
+    "cashbook.view": "CASHBOOK",
+    "reports.view": "REPORTS_BASIC",
+}
 
 from flask import jsonify, request  # noqa: E402
 
@@ -148,6 +155,9 @@ def main():
     service.complete = synthetic_completion
 
     real_context_builder = hotel_context.build
+    from pms_api.chatbot import stays
+
+    stays.read_entities = lambda _tenant_id: {"guests": [], "rooms": []}
     hotel_context.build = lambda tenant_id, settings, allowed_tools: real_context_builder(
         tenant_id,
         settings,

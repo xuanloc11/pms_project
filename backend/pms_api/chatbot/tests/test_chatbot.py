@@ -12,8 +12,15 @@ fixture_path = Path(__file__).resolve().parents[2] / "marketing" / "tests" / "te
 spec = importlib.util.spec_from_file_location("chatbot_pms_fixture", fixture_path)
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
+support.entitlement_fixture.ACTION_FEATURES = {
+    "rooms.view": "ROOM_DIAGRAM",
+    "reservations.view": "RESERVATION_VIEW",
+    "housekeeping.view": "HOUSEKEEPING",
+    "cashbook.view": "CASHBOOK",
+    "reports.view": "REPORTS_BASIC",
+}
 
-from pms_api.chatbot import hotel_context, service  # noqa: E402
+from pms_api.chatbot import hotel_context, service, stays  # noqa: E402
 from pms_api.chatbot.models import ChatbotRequest  # noqa: E402
 from pms_api.chatbot.urls import chatbot  # noqa: E402
 from pms_api.extensions import db  # noqa: E402
@@ -91,6 +98,11 @@ class ChatbotTests(unittest.TestCase):
         context_patch = patch.object(hotel_context, "build", side_effect=fixture_context)
         context_patch.start()
         self.addCleanup(context_patch.stop)
+        entities_patch = patch.object(
+            stays, "read_entities", return_value={"guests": [], "rooms": []}
+        )
+        entities_patch.start()
+        self.addCleanup(entities_patch.stop)
         self.app.config.update(
             OPENAI_API_KEY="test-server-key",
             OPENAI_CHAT_MODEL="test-codex-model",
@@ -193,7 +205,7 @@ class ChatbotTests(unittest.TestCase):
         self.assertEqual(db.session.query(ChatbotRequest).count(), 0)
 
     def test_disabling_during_provider_call_withholds_reply(self):
-        def disable(data, model):
+        def disable(data, model, **_options):
             self.app.config["CHATBOT_ENABLED"] = False
             return self.guide_plan
 
@@ -235,6 +247,175 @@ class ChatbotTests(unittest.TestCase):
             self.assertEqual(self.send().status_code, 503)
         provider.assert_not_called()
         self.assertEqual(db.session.query(ChatbotRequest).count(), 0)
+
+    def test_chatbot_data_access_matches_the_four_role_matrix(self):
+        from pms_api.core_models import TenantUser
+
+        roles = {
+            "HOTEL_OWNER": {
+                "rooms",
+                "reservations",
+                "housekeeping",
+                "payments",
+                "reports",
+                "settings",
+                "users",
+            },
+            "FRONT_DESK": {"rooms", "reservations", "housekeeping", "payments"},
+            "HOUSEKEEPING": {"rooms", "housekeeping"},
+            "ACCOUNTANT": {"reservations", "payments", "reports"},
+        }
+        membership = (
+            db.session.query(TenantUser).filter_by(tenant_id="hotel-a", user_id="owner-a").one()
+        )
+        for role, expected in roles.items():
+            with self.subTest(role=role):
+                membership.role = role
+                db.session.commit()
+                response = self.client.get("/api/tenants/hotel-a/chatbot/config")
+                self.assertEqual(response.status_code, 200, response.json)
+                self.assertEqual(
+                    {key for key, value in response.json["dataAccess"].items() if value}, expected
+                )
+                self.assertTrue(response.json["readOnly"])
+                self.assertEqual(
+                    "reservations.details" in response.json["tools"], "reservations" in expected
+                )
+                self.assertEqual(
+                    "financial.summary" in response.json["tools"], "reports" in expected
+                )
+
+    def test_private_stay_lookup_keeps_entities_and_records_out_of_provider_and_rechecks_replay(
+        self,
+    ):
+        from pms_api.core_models import TenantUser
+
+        selected = provider_plan({"intent": "lookup", "metric": "revenue"})
+        selected["tasks"][0].update(
+            tool="reservations.details", metric="stay_details", event="search", filter="IN_HOUSE"
+        )
+        records = [
+            {
+                "guestNames": ["Nguyễn Văn An"],
+                "status": "IN_HOUSE",
+                "checkIn": "2026-12-20",
+                "checkOut": "2026-12-26",
+                "roomStays": [{"room": "D204", "start": "2026-12-20", "end": "2026-12-26"}],
+                "phone": "PRIVATE-PHONE",
+                "notes": "PRIVATE-NOTE",
+            }
+        ]
+
+        def provider(**arguments):
+            wire = json.dumps(arguments, ensure_ascii=False)
+            for forbidden in (
+                "Nguyễn Văn An",
+                "D204",
+                "PRIVATE-PHONE",
+                "PRIVATE-NOTE",
+                "privateSelection",
+            ):
+                self.assertNotIn(forbidden, wire)
+            return selected, {}
+
+        with (
+            patch.object(
+                stays,
+                "read_entities",
+                return_value={"guests": ["Nguyễn Văn An"], "rooms": ["D204"]},
+            ),
+            patch.object(stays, "read_records", return_value=records) as reader,
+            patch.object(service, "complete", side_effect=provider) as completion,
+        ):
+            first = self.send(text="Khách Nguyễn Văn An đang ở phòng nào?")
+            self.assertEqual(first.status_code, 200, first.json)
+            self.assertTrue(first.json["reply"]["privateData"])
+            self.assertIn("Nguyễn Văn An", first.json["reply"]["content"])
+            self.assertIn(
+                "Phòng D204: từ 2026-12-20 đến 2026-12-26", first.json["reply"]["content"]
+            )
+            self.assertNotIn("privateSelection", first.json["reply"]["contextUpdate"])
+            self.assertNotIn("PRIVATE-PHONE", first.json["reply"]["content"])
+            followup = self.send(
+                key="private-followup",
+                data={
+                    "messages": [{"role": "user", "content": "Khách đó trả phòng ngày nào?"}],
+                    "previousRequestId": first.json["requestId"],
+                },
+            )
+            self.assertEqual(followup.status_code, 200, followup.json)
+            self.assertIn("2026-12-26", followup.json["reply"]["content"])
+            self.assertEqual(completion.call_count, 2)
+            membership = (
+                db.session.query(TenantUser).filter_by(tenant_id="hotel-a", user_id="owner-a").one()
+            )
+            for role in ("FRONT_DESK", "ACCOUNTANT"):
+                membership.role = role
+                db.session.commit()
+                allowed = self.send(
+                    key="stay-" + role, text="Khách Nguyễn Văn An đang ở phòng nào?"
+                )
+                self.assertEqual(allowed.status_code, 200, allowed.json)
+                self.assertIn("Nguyễn Văn An", allowed.json["reply"]["content"])
+            membership.role = "HOUSEKEEPING"
+            db.session.commit()
+            replay = self.send(text="Khách Nguyễn Văn An đang ở phòng nào?")
+            self.assertEqual(replay.status_code, 403)
+            self.assertNotIn("Nguyễn Văn An", replay.get_data(as_text=True))
+            self.assertEqual(reader.call_count, 4)
+
+    def test_housekeeping_and_revoked_features_cannot_reach_private_stay_reader(self):
+        from pms_api import subscriptions
+        from pms_api.core_models import TenantUser
+
+        selected = provider_plan({"intent": "lookup", "metric": "revenue"})
+        selected["tasks"][0].update(
+            tool="reservations.details", metric="stay_details", event="list", filter="IN_HOUSE"
+        )
+        membership = (
+            db.session.query(TenantUser).filter_by(tenant_id="hotel-a", user_id="owner-a").one()
+        )
+        with (
+            patch.object(stays, "read_entities") as entities,
+            patch.object(stays, "read_records") as reader,
+            patch.object(service, "complete", return_value=(selected, {})),
+        ):
+            membership.role = "HOUSEKEEPING"
+            db.session.commit()
+            self.assertEqual(self.send().status_code, 403)
+            entities.assert_not_called()
+            reader.assert_not_called()
+            membership.role = "HOTEL_OWNER"
+            db.session.commit()
+            with patch.object(
+                subscriptions, "effective_features", return_value={"RESERVATION_VIEW": False}
+            ):
+                self.assertEqual(self.send(key="no-feature").status_code, 403)
+            entities.assert_not_called()
+            reader.assert_not_called()
+
+    def test_role_revoked_during_completion_withholds_private_guest_records(self):
+        from pms_api.core_models import TenantUser
+
+        selected = provider_plan({"intent": "lookup", "metric": "revenue"})
+        selected["tasks"][0].update(
+            tool="reservations.details", metric="stay_details", event="list", filter="IN_HOUSE"
+        )
+
+        def provider(**_arguments):
+            member = (
+                db.session.query(TenantUser).filter_by(tenant_id="hotel-a", user_id="owner-a").one()
+            )
+            member.role = "HOUSEKEEPING"
+            db.session.commit()
+            return selected, {}
+
+        with (
+            patch.object(service, "complete", side_effect=provider),
+            patch.object(stays, "read_records") as reader,
+        ):
+            self.assertEqual(self.send().status_code, 403)
+        reader.assert_not_called()
 
     def test_calendar_context_proposes_year_without_ai_configuration_or_paid_usage(self):
         self.app.config["OPENAI_API_KEY"] = ""
@@ -297,7 +478,7 @@ class ChatbotTests(unittest.TestCase):
         reports.assert_not_called()
 
     def test_reply_replay_does_not_repeat_paid_call_or_hold_database_transaction(self):
-        def provider(data, model):
+        def provider(data, model, **_options):
             self.assertFalse(db.session().in_transaction())
             self.assertEqual(model, "test-codex-model")
             self.assertEqual(set(data), {"messages", "locale", "_system", "_hotelContext"})
@@ -349,7 +530,7 @@ class ChatbotTests(unittest.TestCase):
         self.assertEqual(provider.call_count, 1)
 
     def test_revoked_session_cannot_receive_reply(self):
-        def provider(*_args):
+        def provider(*_args, **_kwargs):
             row = db.session.get(
                 support.core_models.AuthSession, support.security.digest("owner-a")
             )

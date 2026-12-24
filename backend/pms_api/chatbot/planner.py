@@ -69,6 +69,17 @@ with the SAME metric/tool/filter/event/currency and different periods. Use summa
 for trend/why questions but never invent causes. Only backend computes numbers.
 Financial revenue, receipts and reserved occupancy are distinct metrics. A booking
 count is not a guest count. Room condition is current-only, not bookable inventory.
+For who is staying, guest names, assigned rooms, arrival/departure dates or a
+guest/room lookup use reservations.details, not an aggregate count. For that tool,
+event is list or search. For currently staying use IN_HOUSE without inventing a
+period; future confirmed stays use CONFIRMED and the user's period. A reservation
+may have multiple rooms or room changes: the host returns dated assignment segments.
+Actual guest/room selectors stay on the host. Their mentions are [guest]/[room].
+Use search for a supplied guest/room or a reference to the previously selected
+guest/room; never broaden an unsuccessful lookup to all guests. Names, room
+assignments and records are rendered by the backend and never given to you.
+Memory.privateLookupAvailable means a guest/room is selected privately on the
+host; a follow-up referring to that guest/room should use search again.
 
 Extract start/end as ISO dates with END EXCLUSIVE, at most 31 days per task. Resolve
 natural time phrases using the business date; preserve exact dates in memory.
@@ -78,7 +89,8 @@ Do not invent a period when none is stated or remembered. Month without a year
 needs confirmation of the inferred year. The host confirms uncertain date parses.
 Use hotel currency only when no currency was specified; never combine currencies.
 Empty unknown string slots must be empty strings. filter defaults to all. event
-must be arrival/departure/stay only for reservations.activity, otherwise empty.
+must be arrival/departure/stay for reservations.activity, list/search for
+reservations.details, otherwise empty.
 Choose metrics from each tool's declared metrics. No URLs, SQL or arbitrary tools.
 
 If missing or ambiguous, retain partial tasks and return clarify, with a brief
@@ -192,6 +204,24 @@ def schema():
     }
 
 
+def public_memory(memory):
+    """Explicit provider allowlist: host-only guest/room selectors never leave here."""
+    if not memory:
+        return {"version": VERSION, "tasks": [], "pending": []}
+    result = {
+        key: memory[key]
+        for key in ("version", "intent", "pending", "confirmation", "period", "calendarProposal")
+        if key in memory
+    }
+    result["tasks"] = [
+        {key: value for key, value in task.items() if key in {*TASK_FIELDS, "periodConfirmed"}}
+        for task in memory.get("tasks", [])
+    ]
+    if memory.get("privateSelection") or memory.get("privateLookupAvailable") is True:
+        result["privateLookupAvailable"] = True
+    return result
+
+
 def payload(data, system=None, memory=None):
     users = [redact(item["content"]) for item in data["messages"] if item["role"] == "user"]
     return {
@@ -200,7 +230,7 @@ def payload(data, system=None, memory=None):
         "locale": data.get("locale", "vi"),
         "system": clock_context(system),
         "tools": capabilities((system or {}).get("tools")),
-        "memory": memory or {"version": VERSION, "tasks": [], "pending": []},
+        "memory": public_memory(memory),
         "hotelContext": data.get("_hotelContext", {"version": 1, "status": "not_provided"}),
         "contextPolicy": {
             "version": 2,

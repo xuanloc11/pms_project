@@ -40,6 +40,36 @@ test('chatbot labels exist consistently in all supported languages', () => {
   }
 })
 
+test('stay lookup suggestion follows server tools and submits directly to AI', async () => {
+  await withChatDom(async ({ React, load, mount, click }) => {
+    const { ChatConversation } = await load('/src/apps/pms/chatbot/ChatbotEmbed.jsx')
+    const calls = []
+    const request = async (path, options) => {
+      if (path.endsWith('/config')) return { available: true, tools: ['reservations.details'] }
+      calls.push(options.body)
+      return {
+        requestId: 'stay-result',
+        reply: {
+          role: 'assistant',
+          content: 'Khách DEMO ở phòng 101, 2026-12-20 → 2026-12-26',
+          privateData: true,
+        },
+      }
+    }
+    const mounted = await mount(
+      React.createElement(ChatConversation, { responseDelayMs: 0, request }),
+    )
+    const suggestion = [...mounted.container.querySelectorAll('button')].find((button) =>
+      button.textContent.includes('Khách đang lưu trú ở phòng nào'),
+    )
+    assert.ok(suggestion)
+    await click(suggestion)
+    assert.equal(calls.length, 1)
+    assert.match(calls[0].messages[0].content, /Khách đang lưu trú/)
+    assert.match(mounted.container.querySelector('.is-assistant').textContent, /phòng 101/)
+  })
+})
+
 test('chat context is bounded and the iframe targets an owned route', () => {
   const messages = Array.from({ length: 20 }, (_, index) => ({
     role: index % 2 ? 'assistant' : 'user',
@@ -51,6 +81,21 @@ test('chat context is bounded and the iframe targets an owned route', () => {
   assert.ok(input.messages.length <= 12)
   assert.ok(input.messages.reduce((sum, item) => sum + item.content.length, 0) <= 16000)
   assert.equal(embedPath('hotel a'), '/id/chatbot/embed?tenant=hotel+a')
+  const privateInput = conversationInput(
+    [
+      { role: 'user', content: 'Khách đang ở phòng nào?' },
+      {
+        role: 'assistant',
+        content: 'CANARY GUEST / PRIVATE ROOM',
+        privateData: true,
+        requestId: 'request-private',
+      },
+    ],
+    'Ngày trả phòng?',
+    'vi',
+  )
+  assert.ok(!JSON.stringify(privateInput).includes('CANARY'))
+  assert.equal(privateInput.previousRequestId, 'request-private')
 })
 
 test('header opens a right iframe, close returns focus, reopen preserves it and tenant change resets it', async () => {

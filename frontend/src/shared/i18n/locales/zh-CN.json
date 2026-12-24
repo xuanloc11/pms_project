@@ -1392,6 +1392,7 @@
   "chatbot.progress.research": "查询资料",
   "chatbot.progress.localContext": "结合本地上下文",
   "chatbot.progress.result": "结果",
+  "chatbot.prompt.currentStays": "在住客人分别住在哪些房间，入住和退房日期是什么？",
   "chatbot.response.needClarification": "需要澄清",
   "chatbot.response.needData": "数据不足",
   "chatbot.response.unsupported": "暂不支持",

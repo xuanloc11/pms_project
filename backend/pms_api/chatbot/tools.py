@@ -63,6 +63,15 @@ TOOL_REGISTRY = {
         "events": ("arrival", "departure", "stay"),
         "filters": ("all", "CONFIRMED", "IN_HOUSE", "CHECKED_OUT", "CANCELLED", "NO_SHOW"),
     },
+    "reservations.details": {
+        "description": "Tra cứu tên khách, phòng theo từng chặng, ngày nhận/trả và trạng thái lưu trú. event=list để liệt kê; event=search để tra khách/phòng được nêu, backend giữ bộ chọn riêng. Không trả liên hệ, giấy tờ, ghi chú hoặc số tiền.",
+        "metrics": ("stay_details",),
+        "permission": "reservations.view",
+        "required": ("event",),
+        "handler": "read_stays",
+        "events": ("list", "search"),
+        "filters": ("all", "CONFIRMED", "IN_HOUSE", "CHECKED_OUT", "CANCELLED", "NO_SHOW"),
+    },
 }
 
 

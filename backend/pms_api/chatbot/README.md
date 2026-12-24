@@ -5,6 +5,38 @@ thực thi tại server. Model đề xuất kế hoạch JSON Structured Outputs
 công cụ thực tế; backend kiểm tra slot, quyền và nguồn rồi dựng số liệu chính xác.
 Số liệu báo cáo không được gửi cho LLM và không do LLM tự viết lại.
 
+## Quyền đọc dữ liệu của chatbot
+
+Chatbot dùng cùng quyền tenant/RBAC và feature của API nghiệp vụ; cấu hình trả
+`dataAccess`, `tools`, `readOnly`. Các thao tác ghi trong bảng quyền của PMS vẫn
+thực hiện tại màn hình nghiệp vụ. Chatbot chỉ cung cấp dữ liệu được phép đọc.
+
+| Dữ liệu | Chủ khách sạn | Lễ tân | Buồng phòng | Kế toán |
+| --- | --- | --- | --- | --- |
+| Phòng và tình trạng | Có | Có | Có | Không |
+| Đặt phòng, tên khách, phòng được phân, ngày nhận/trả | Có | Có | Không | Có |
+| Công việc buồng phòng | Có | Có | Có | Không |
+| Dữ liệu thanh toán/sổ quỹ đã cấp quyền | Có | Có | Không | Có |
+| Báo cáo | Có | Không | Không | Có |
+| Cấu hình khách sạn, danh sách người dùng | Có | Không | Không | Không |
+
+Tool `reservations.details` trả thông tin lưu trú từ truy vấn chỉ đọc, lọc tenant
+và kiểm tra `reservations.view` độc lập. Ví dụ: “Khách đang lưu trú ở phòng nào,
+từ ngày nào đến ngày nào?”, “Khách Nguyễn Văn An đang ở phòng nào?”, “Phòng D204
+đang có khách nào?”, sau đó “Khách đó trả phòng ngày nào?”. Có đổi phòng thì trả
+các chặng theo lịch đêm phòng, không gán tùy ý một phòng cho từng người trong
+booking nhiều phòng. Tối đa 20 đặt phòng được hiển thị, có thông báo khi còn thêm.
+
+Tên khách và số phòng được nhận diện/che tại host trước khi tạo user message.
+Bộ chọn riêng truyền qua đối số nội bộ, chỉ gắn vào kế hoạch **sau** khi LLM trả
+kết quả; không có trong `complete()`, instructions, schema hoặc input JSON.
+State công khai chỉ có cờ `privateLookupAvailable`; bộ chọn thật được giữ trong
+request cùng tenant/actor. Kết quả tên khách/phòng được dựng tại backend, không
+gửi lại cho LLM ở lượt kế tiếp và không ghi vào audit. API vẫn kiểm tra lại quyền
+trước khi đọc nguồn, trả lời và replay đáp án đã lưu. Không tìm được tên/phòng thì
+hỏi lại; không thay bằng danh sách khách khác. Một tên trùng nhiều booking có thể
+trả nhiều kết quả để người dùng đối chiếu, không chọn tùy ý một người.
+
 Ngôn ngữ `locale` theo nút chọn giao diện, gồm VI/EN/中文. Các câu trả lời số liệu
 và câu hỏi làm rõ dùng bản dịch server, số Decimal định dạng theo locale. Tiền tệ
 mặc định vẫn theo khách sạn, dùng chung danh mục 20 mã; đổi ngôn ngữ không tự đổi

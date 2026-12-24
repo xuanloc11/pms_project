@@ -145,8 +145,12 @@ class ChatbotWorkspaceTests(unittest.TestCase):
             "rates",
             "subscription",
             "users",
+            "hotel",
         ):
             self.assertNotIn(name, restricted)
+        for role in ("FRONT_DESK", "ACCOUNTANT"):
+            self.assertNotIn("hotel", self.project(snapshot, role=role)["sections"])
+            self.assertNotIn("users", self.project(snapshot, role=role)["sections"])
         self.assertNotIn("basePrice", restricted["roomTypes"][0])
 
     def test_access_version_changes_on_feature_revocation_but_not_normal_data_refresh(self):

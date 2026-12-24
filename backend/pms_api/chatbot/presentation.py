@@ -21,6 +21,35 @@ VI_STATUS = {
     "NO_SHOW": "Không đến",
 }
 TEXT = {
+    "Tra cứu theo khách hoặc phòng hiện hỗ trợ thông tin lưu trú. Vui lòng chọn câu hỏi về khách, phòng và ngày nhận/trả.": (
+        "Guest or room lookup currently supports stay details. Please ask about guests, assigned rooms and check-in/check-out dates.",
+        "按客人或房间查询目前支持住宿信息。请查询客人、分配的房间及入住和退房日期。",
+    ),
+    "Thông tin lưu trú theo đặt phòng:": ("Stay details by reservation:", "按预订显示住宿信息："),
+    "Khách: {names}. Nhận phòng: {start}; trả phòng: {end}. Trạng thái: {status}.": (
+        "Guests: {names}. Check-in: {start}; check-out: {end}. Status: {status}.",
+        "客人：{names}。入住：{start}；退房：{end}。状态：{status}。",
+    ),
+    "Phòng {room}: từ {start} đến {end} (không gồm ngày trả phòng).": (
+        "Room {room}: from {start} to {end} (check-out date excluded).",
+        "房间 {room}：{start} 至 {end}（不含退房日）。",
+    ),
+    "Chưa có phòng được phân cho đặt phòng này.": (
+        "No room has been assigned to this reservation.",
+        "此预订尚未分配房间。",
+    ),
+    "Không có đặt phòng phù hợp với điều kiện tra cứu. Bạn có thể kiểm tra lại tên khách, phòng hoặc khoảng thời gian.": (
+        "No reservation matches these criteria. Please check the guest name, room or date range.",
+        "没有符合条件的预订。请核对客人姓名、房间或日期范围。",
+    ),
+    "Đang hiển thị {shown}/{total} đặt phòng. Hãy bổ sung tên khách, số phòng hoặc kỳ để thu hẹp kết quả.": (
+        "Showing {shown}/{total} reservations. Add a guest name, room or period to narrow the results.",
+        "显示 {shown}/{total} 条预订。请补充客人姓名、房间或日期范围以缩小结果。",
+    ),
+    "Bạn cho biết tên đầy đủ của khách hoặc số phòng cần tra cứu?": (
+        "What is the guest's full name or the room to look up?",
+        "请提供要查询的客人全名或房间号。",
+    ),
     "Doanh thu phòng đã phục vụ": ("Room revenue from served nights", "已服务间夜的客房收入"),
     "Doanh thu đã ghi nhận": ("Realized revenue", "已实现收入"),
     "Tiền đã thu": ("Cash received", "已收款"),

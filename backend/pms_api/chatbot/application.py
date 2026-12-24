@@ -288,7 +288,11 @@ def resolve_tasks(tenant_id, plan, *, report_reader=None):
     answers = []
     for task in tasks:
         definition = TOOL_REGISTRY[task["tool"]]
-        if definition["handler"] != "read_operational":
+        if definition["handler"] == "read_stays":
+            from .stays import answer as stay_answer
+
+            answer = stay_answer(tenant_id, task, plan.get("privateSelection"))
+        elif definition["handler"] != "read_operational":
             answer = _resolve(
                 tenant_id, {**task, "intent": plan["intent"]}, report_reader=report_reader
             )
@@ -342,6 +346,7 @@ def resolve_tasks(tenant_id, plan, *, report_reader=None):
         "intent": plan["intent"],
         "action": "EXECUTE",
         "content": "\n\n".join(answer["content"] for answer in answers),
+        "privateData": any(answer.get("privateData") for answer in answers),
         "sources": [source for answer in answers for source in answer.get("sources", [])],
         "requiredAction": sorted(
             {answer["requiredAction"] for answer in answers if answer.get("requiredAction")}

@@ -9,7 +9,7 @@ from common import ApiError
 
 from ..extensions import db
 from ..security import payload, require_tenant
-from . import hotel_context, service
+from . import access, hotel_context, planner, service, stays
 from .application import resolve
 from .models import ChatbotRequest, utcnow
 from .tools import authorize_replay
@@ -17,7 +17,15 @@ from .tools import authorize_replay
 
 @require_tenant("chatbot.view")
 def config(tenant_id):
-    return jsonify(service.configuration())
+    from ..subscriptions import effective_features
+
+    features = effective_features(tenant_id)
+    return jsonify(
+        **service.configuration(),
+        dataAccess=access.data_access(g.role, features),
+        tools=access.tools_for(g.role, features),
+        readOnly=True,
+    )
 
 
 @require_tenant("chatbot.send")
@@ -69,23 +77,10 @@ def messages(tenant_id):
     row_id, model = row.id, row.model
     # Copy primitives before commit expires ORM objects; provider IO holds no DB transaction.
     settings = g.tenant.settings or {}
-    from ..security import ROLE_ACTIONS
     from ..subscriptions import effective_features
-    from .tools import TOOL_REGISTRY
 
     features = effective_features(tenant_id)
-    feature_for = {
-        "reports.view": "REPORTS_BASIC",
-        "rooms.view": "ROOM_DIAGRAM",
-        "reservations.view": "RESERVATION_VIEW",
-        "housekeeping.view": "HOUSEKEEPING",
-    }
-    allowed_tools = [
-        name
-        for name, tool in TOOL_REGISTRY.items()
-        if (g.role == "HOTEL_OWNER" or tool["permission"] in ROLE_ACTIONS.get(g.role, set()))
-        and features.get(feature_for.get(tool["permission"]), True)
-    ]
+    allowed_tools = access.tools_for(g.role, features)
     provider_data = {
         **data,
         "_system": {
@@ -95,13 +90,24 @@ def messages(tenant_id):
         },
     }
     if memory:
-        provider_data["_state"] = memory
+        provider_data["_state"] = planner.public_memory(memory)
     provider_data["_hotelContext"] = hotel_context.build(tenant_id, settings, allowed_tools)
+    private_selection = None
+    if "reservations.details" in allowed_tools:
+        # Only masked user text enters provider_data. Names/room selectors are
+        # separate local variables and bind to the plan only AFTER completion.
+        private = stays.prepare(data, stays.read_entities(tenant_id))
+        provider_data["messages"] = private["messages"]
+        private_selection = {
+            "current": private["selection"],
+            "currentRequested": private["requested"],
+            "previous": (memory or {}).get("privateSelection"),
+        }
     # Persist quota/idempotency before transport, and release the tenant lock.
     db.session.commit()
     answer, failure = None, None
     try:
-        answer = service.respond(provider_data, model)
+        answer = service.respond(provider_data, model, private_selection=private_selection)
     except service.ProviderError as error:
         failure = error
     except Exception:

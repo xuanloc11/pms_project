@@ -1392,6 +1392,7 @@
   "chatbot.progress.research": "Tra cứu",
   "chatbot.progress.localContext": "Kết hợp ngữ cảnh local",
   "chatbot.progress.result": "Kết quả",
+  "chatbot.prompt.currentStays": "Khách đang lưu trú ở phòng nào, từ ngày nào đến ngày nào?",
   "chatbot.response.needClarification": "Cần làm rõ",
   "chatbot.response.needData": "Thiếu dữ liệu",
   "chatbot.response.unsupported": "Ngoài phạm vi hỗ trợ",
