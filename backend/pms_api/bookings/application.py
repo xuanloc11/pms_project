@@ -668,6 +668,12 @@ def finish_money(row, key, fingerprint):
     return finish_write(row.tenant_id, key, fingerprint, reservation_json(row), status=201)
 
 
+def require_currency(data, currency):
+    """Amounts are always in the record's own currency; never relabel another one."""
+    if data.get("currency", currency) != currency:
+        raise ApiError(409, "currency_mismatch", "Loại tiền phải trùng với đặt phòng hoặc hóa đơn.")
+
+
 def refund_snapshot(payment, amount):
     result = snapshot_money(payment.tenant_id, payment.currency, amount, payment)
     refunded, base_refunded = db.session.execute(
@@ -1166,6 +1172,7 @@ def handle_add_payment(tenant_id, reservation_id):
     if replay is not None:
         return (replay, 201)
     financial_open(row)
+    require_currency(data, row.currency)
     amount = money_value(data.get("amount"))
     _, _, balance = totals(row)
     if amount > balance:
@@ -1226,6 +1233,7 @@ def handle_refund_payment(tenant_id, reservation_id, payment_id):
         raise ApiError(
             409, "stay_closed", "Lưu trú đã trả phòng; điều chỉnh sau chốt cần luồng kế toán riêng."
         )
+    require_currency(data, row.currency)
     payment = db.session.execute(
         select(Payment).where(
             Payment.tenant_id == tenant_id,

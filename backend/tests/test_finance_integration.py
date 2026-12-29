@@ -337,6 +337,36 @@ class FinanceIntegrationTests(DomainTestCase):
         self.assertEqual(cashbook["summary"]["closing"], "0.0000")
         self.assertEqual(len(cashbook["ledger"]), 3)
 
+    def test_pos_payment_and_refund_in_another_currency_leave_money_unchanged(self):
+        row = self.post_invoice(self.invoice())
+        path = f"/pos/invoices/{row['id']}"
+        data = {"amount": "25", "fundId": "fund-a", "methodId": "cash-a"}
+        rejected = self.request(
+            "post", path + "/payments", {**data, "currency": "USD"}, key="invoice-currency-01"
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+        self.assertEqual(self.request("get", path).json["paid"], "0.0000")
+        self.assertEqual(self.request("get", "/cashbook").json["ledger"], [])
+        paid = self.request(
+            "post", path + "/payments", {**data, "currency": "VND"}, key="invoice-currency-01"
+        )
+        self.assertEqual(paid.status_code, 201, paid.json)
+        refund_path = f"{path}/payments/{paid.json['payments'][0]['id']}/refund"
+        refund = {"amount": "5", "reason": "Return"}
+        rejected = self.request(
+            "post", refund_path, {**refund, "currency": "USD"}, key="invoice-currency-02"
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+        self.assertEqual(self.request("get", path).json["paid"], "25.0000")
+        self.assertEqual(len(self.request("get", "/cashbook").json["ledger"]), 1)
+        refunded = self.request(
+            "post", refund_path, {**refund, "currency": "VND"}, key="invoice-currency-02"
+        )
+        self.assertEqual(refunded.status_code, 201, refunded.json)
+        self.assertEqual(refunded.json["paid"], "20.0000")
+
     def test_booking_post_has_one_charge_and_no_duplicate_cash_or_revenue(self):
         start = date.today()
         booking = self.request(

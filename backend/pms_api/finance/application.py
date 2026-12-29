@@ -17,6 +17,7 @@ from pms_api.bookings.application import (
     iso,
     master,
     money_value,
+    require_currency,
     string_value,
     totals,
 )
@@ -730,6 +731,7 @@ def handle_pay_invoice(tenant_id, invoice_id):
     if replay is not None:
         return (replay, 201)
     retail_open(row)
+    require_currency(data, row.currency)
     amount = money_value(data.get("amount"))
     paid, refunded = payment_totals(row)
     if amount > row.total - paid + refunded:
@@ -780,6 +782,7 @@ def handle_refund_invoice(tenant_id, invoice_id, payment_id):
     if replay is not None:
         return (replay, 201)
     retail_open(row)
+    require_currency(data, row.currency)
     payment = db.session.scalar(
         select(PosPayment).where(
             PosPayment.tenant_id == tenant_id,

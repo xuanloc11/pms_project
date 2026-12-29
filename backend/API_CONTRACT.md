@@ -241,6 +241,8 @@ Existing money receipts from before method-aware fingerprints remain replayable.
 Payment `{amount,methodId,fundId,note}`; charge `{serviceId?,description,quantity,
 unitPrice,type:service|fee|tax|discount}`; refund `{amount,reason}`. No overpayment or
 over-refund; ledger same transaction and append-only. Checkout ONLY fully paid.
+Payment/refund amounts are in the booking currency. An optional `currency` must match it;
+any other value returns 409 `currency_mismatch` and writes nothing.
 Exports `booking_snapshot(tenant_id)` => `{bookings,guests,housekeepingLogs,ledger}`.
 Housekeeping logs include `{createdAt,actor,actorId,room,condition}`.
 New bookings acquire a shared tenant lock with refreshed settings before room locks;
@@ -327,6 +329,7 @@ original and base-currency snapshots; new rates do not rewrite posted history.
 - POST `/pos/invoices/<id>/payments` with `{amount,methodId,fundId,note?}`;
   POST `/pos/invoices/<id>/payments/<paymentId>/refund` with `{amount,reason}`.
   Refunds use the original fund and cannot exceed the unrefunded payment.
+  An optional `currency` must match the invoice, otherwise 409 `currency_mismatch`.
 - POST `/pos/invoices/<id>/cancel` with `{reason}` appends refund/charge
   compensation. No deletion of posted items or monetary history. Closed bookings
   require the adjustment endpoint rather than cancelling historical charges.

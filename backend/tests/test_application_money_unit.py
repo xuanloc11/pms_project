@@ -119,6 +119,30 @@ class ApplicationMoneyTests(unittest.TestCase):
         self.assertEqual(entry.payment_id, payment.id)
         self.assertEqual(entry.user_id, self.actor.id)
 
+    def test_money_in_another_currency_is_rejected_before_any_write(self):
+        handlers = {
+            "booking payment": lambda: booking.handle_add_payment("hotel-a", self.stay.id),
+            "booking refund": lambda: booking.handle_refund_payment(
+                "hotel-a", self.stay.id, "payment-a"
+            ),
+            "pos payment": lambda: finance.handle_pay_invoice("hotel-a", self.invoice.id),
+            "pos refund": lambda: finance.handle_refund_invoice(
+                "hotel-a", self.invoice.id, "payment-a"
+            ),
+        }
+        for name, handler in handlers.items():
+            for currency in ("USD", "vnd", "", None, ["VND"]):
+                with self.subTest(endpoint=name, currency=currency):
+                    self.payload["currency"] = currency
+                    with self.assertRaises(ApiError) as error:
+                        handler()
+                    self.assertEqual(error.exception.status, 409)
+                    self.assertEqual(error.exception.code, "currency_mismatch")
+        self.bdb.session.add.assert_not_called()
+        self.fdb.session.add.assert_not_called()
+        self.locks.assert_not_called()
+        self.ledger.assert_not_called()
+
     def test_closed_booking_rejects_money_and_committed_replay_does_not_write(self):
         self.stay.status = "CHECKED_OUT"
         with self.assertRaises(ApiError) as error:

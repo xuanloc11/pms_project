@@ -317,6 +317,37 @@ class BookingIntegrationTests(DomainTestCase):
         )
         self.assertEqual(over.status_code, 409)
 
+    def test_payment_and_refund_in_another_currency_leave_money_unchanged(self):
+        row = self.make_booking()
+        path = f"/reservations/{row['id']}"
+        rejected = self.payment(row["id"], "100", "pay-currency-1", currency="USD")
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+        unchanged = self.request("GET", path).json
+        self.assertEqual(unchanged["payments"], [])
+        self.assertEqual(unchanged["paid"], "0.0000")
+        self.assertEqual(unchanged["balance"], row["balance"])
+        self.assertEqual(self.request("GET", "/workspace").json["ledger"], [])
+
+        # The rejected intent is not consumed: the corrected request can reuse its key.
+        paid = self.payment(row["id"], "100", "pay-currency-1", currency="VND")
+        self.assertEqual(paid.status_code, 201, paid.json)
+        self.assertEqual(paid.json["paid"], "100.0000")
+        refund_path = f"{path}/payments/{paid.json['payments'][0]['id']}/refund"
+        refund = {"amount": "10", "reason": "Correction"}
+        rejected = self.request(
+            "POST", refund_path, {**refund, "currency": "USD"}, key="refund-currency-1"
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+        self.assertEqual(self.request("GET", path).json["paid"], "100.0000")
+        self.assertEqual(len(self.request("GET", "/workspace").json["ledger"]), 1)
+        refunded = self.request(
+            "POST", refund_path, {**refund, "currency": "VND"}, key="refund-currency-1"
+        )
+        self.assertEqual(refunded.status_code, 201, refunded.json)
+        self.assertEqual(refunded.json["paid"], "90.0000")
+
     def test_idempotent_replay_fingerprint_and_concurrent_duplicate_money(self):
         row = self.make_booking()
         first = self.payment(row["id"], "25", "payment-intent-1")
