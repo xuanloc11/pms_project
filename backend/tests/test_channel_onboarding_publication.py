@@ -34,7 +34,7 @@ class OnboardingPublicationTests(TenantRemoteChannelFixture):
                 )
             )
             db.session.commit()
-        worker = patch("pms_api.channels.service.ChannexClient", return_value=self.provider)
+        worker = patch("pms_api.channels.service.channel_adapter", return_value=self.provider)
         worker.start()
         self.addCleanup(worker.stop)
         self.provider.availability.side_effect = lambda *_: ChannelTestCase.stored_availability(

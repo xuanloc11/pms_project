@@ -22,7 +22,7 @@ class RateScheduleTests(TenantRemoteChannelFixture):
         super().setUp()
         for patcher in (
             patch(
-                "pms_api.channels.rate_pricing_application.ChannexClient",
+                "pms_api.channels.rate_pricing_application.channel_adapter",
                 return_value=self.provider,
             ),
             patch(

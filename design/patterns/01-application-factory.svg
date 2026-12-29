@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>APPLICATION FACTORY: TẠO VÀ LẮP GHÉP ỨNG DỤNG</title>
+<desc>Mỗi lần create_app tạo EventBus, OTA factory và các repository riêng</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">APPLICATION FACTORY: TẠO VÀ LẮP GHÉP ỨNG DỤNG</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Mỗi lần create_app tạo EventBus, OTA factory và các repository riêng</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,312.5 490,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,312.5 478.294,318.155 478.294,306.845" fill="#536477"/>
+<polyline points="850,312.5 910,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,312.5 898.294,318.155 898.294,306.845" fill="#536477"/>
+<polyline points="1270,312.5 1330,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1330,312.5 1318.29,318.155 1318.29,306.845" fill="#536477"/>
+<polyline points="1510,405 1510,500 1090,500 1090,590" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,590 1084.35,578.294 1095.65,578.294" fill="#536477"/>
+<polyline points="910,682.5 850,682.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="850,682.5 861.706,676.845 861.706,688.155" fill="#536477"/>
+<polyline points="490,682.5 430,682.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="430,682.5 441.706,676.845 441.706,688.155" fill="#536477"/>
+<polyline points="1690,992.5 1740,992 1740,170 1510,170 1510,220" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="1510,220 1504.35,208.294 1515.65,208.294" fill="#536477"/>
+<rect x="1472" y="818" width="156" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1550" y="837.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">tra cứu theo app</text>
+<rect x="70" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. create_app()</text>
+<text x="250" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Nhận environ / env_file</text>
+<text x="250" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Điểm vào WSGI, CLI</text>
+<text x="250" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc kiểm thử</text>
+<rect x="490" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. Flask + cấu hình</text>
+<text x="670" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo Flask(__name__)</text>
+<text x="670" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">load_config()</text>
+<text x="670" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đăng ký models</text>
+<rect x="910" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. compose_services()</text>
+<text x="1090" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo bus và subscriber</text>
+<text x="1090" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo OTA factory</text>
+<text x="1090" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lắp ghép repository</text>
+<rect x="1330" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1510" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. app.extensions</text>
+<text x="1510" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lưu pms_services</text>
+<text x="1510" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Dịch vụ thuộc app</text>
+<text x="1510" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Không gọi DB / mạng</text>
+<rect x="70" y="590" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="640.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">7. Trả về app</text>
+<text x="250" y="680.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Request / CLI sử dụng</text>
+<text x="250" y="708.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">ứng dụng đã cấu hình</text>
+<text x="250" y="736.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Có thể tạo app thứ hai</text>
+<rect x="490" y="590" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="640.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">6. Security / routes</text>
+<text x="670" y="680.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đăng ký security hooks</text>
+<text x="670" y="708.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Blueprint, CLI</text>
+<text x="670" y="736.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Workspace URL</text>
+<rect x="910" y="590" width="360" height="185" rx="14" fill="#F3EFF9" stroke="#8062A5" stroke-width="2"/>
+<text x="1090" y="640.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. SQLAlchemy / Migrate</text>
+<text x="1090" y="680.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">db.init_app(app)</text>
+<text x="1090" y="708.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Khởi tạo Flask-Migrate</text>
+<text x="1090" y="736.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">CORS theo cấu hình</text>
+<rect x="1330" y="900" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1510" y="950.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">FlaskRuntime</text>
+<text x="1510" y="990.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tra current_app</text>
+<text x="1510" y="1018.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lấy đúng pms_services</text>
+<text x="1510" y="1046.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">cho ngữ cảnh hiện tại</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">FlaskRuntime dùng current_app; db.session theo ngữ cảnh. Hai app không chia sẻ danh sách subscriber hoặc registry factory.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/__init__.py:create_app; composition.py:compose_services; adapters/flask_runtime.py</text>
+</svg>

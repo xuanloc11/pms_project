@@ -75,7 +75,9 @@ def handle_save_room_rate_plan(tenant_id):
                 "Gói đã liên kết Channex; cần đối soát trước khi đổi mã.",
             )
         if remote_id:
-            from ..channels.client import ChannexClient, ProviderError
+            from pms_api.composition import channel_adapter
+
+            from ..channels.client import ProviderError
             from ..channels.client import remote_id as validate_id
             from ..channels.credentials import load_credentials
             from ..channels.models import ChannelConnection, ChannelMapping
@@ -100,7 +102,7 @@ def handle_save_room_rate_plan(tenant_id):
                 )
             try:
                 remote_id = validate_id(remote_id)
-                client = ChannexClient(
+                client = channel_adapter(
                     connection.environment, load_credentials(connection)["apiKey"]
                 )
                 validate_mapping_target(

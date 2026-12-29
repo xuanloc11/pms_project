@@ -7,6 +7,7 @@ from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from pms_api.audit_ip import capture_request_ip, ip_info, parse_address
+from pms_api.composition import compose_services
 from pms_api.security import audit
 
 
@@ -131,6 +132,7 @@ class AuditIPTests(unittest.TestCase):
     def test_background_audit_has_no_ip_and_preserves_details(self):
         self.assertEqual(capture_request_ip(), (None, None))
         app = Flask(__name__)
+        app.extensions["pms_services"] = compose_services()
         details = {"environment": "staging"}
         with (
             app.app_context(),

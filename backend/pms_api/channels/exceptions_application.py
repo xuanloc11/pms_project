@@ -14,6 +14,7 @@ from pms_api.bookings.application import (
     string_value,
     totals,
 )
+from pms_api.composition import channel_adapter
 from pms_api.finance.application import begin, finish, pagination
 from pms_api.ports import runtime
 
@@ -21,7 +22,7 @@ from ..bookings.models import Charge, ReservationNight
 from ..core_models import TenantUser, User, utcnow
 from ..extensions import db
 from ..security import ApiError, audit
-from .client import ChannexClient, ProviderError, remote_id
+from .client import ProviderError, remote_id
 from .credentials import load_credentials
 from .importer import review_details, revision_identity
 from .models import (
@@ -295,7 +296,7 @@ def handle_resolve_booking_review(tenant_id, review_id):
     if configuration is None or not configuration.active:
         raise ApiError(409, "channel_inactive", "Kết nối Channex chưa hoạt động.")
     try:
-        client = ChannexClient(configuration.environment, load_credentials(configuration)["apiKey"])
+        client = channel_adapter(configuration.environment, load_credentials(configuration)["apiKey"])
         entity = client.revision(review.revision_id)
         identity = revision_identity(entity, configuration.property_id)
         if (identity["id"], identity["bookingId"], identity["status"], identity["insertedAt"]) != (

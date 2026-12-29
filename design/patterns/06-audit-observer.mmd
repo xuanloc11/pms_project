@@ -1,0 +1,26 @@
+flowchart TB
+    audit["1. security.audit()<br/>Tạo AuditLog<br/>Thêm vào session<br/>Publish entry hiện tại"]:::event
+    bus["2. EventBus.publish()<br/>Bus riêng của app<br/>Duyệt subscriber<br/>đã đăng ký trong composition"]:::event
+    notify["3. notify_audit()<br/>Gọi emit_audit(entry)<br/>Ghi Notification khi<br/>đúng sự kiện / người nhận"]:::event
+    enqueue["4. enqueue_channel_audit()<br/>Có tenant mới gọi OTA<br/>Ghi / gộp ChannelJob<br/>hoặc giữ khoảng ARI chờ"]:::event
+    rollback["Lỗi subscriber<br/>Ngoại lệ về chủ giao dịch<br/>HTTP lỗi → rollback<br/>Không commit riêng"]:::error
+    commit["5. HTTP thành công<br/>finish_transaction()<br/>Commit nghiệp vụ, audit<br/>thông báo và lịch OTA"]:::repository
+    remote["7. Channex<br/>Adapter gửi request<br/>Retry theo trạng thái job<br/>Không commit phân tán"]:::external
+    worker["6. OTA worker<br/>Đọc job đã commit<br/>Lấy adapter qua factory<br/>Thực hiện đồng bộ từ xa"]:::primary
+    audit --> bus
+    bus --> notify
+    notify --> enqueue
+    enqueue -->|"các handler thành công"| commit
+    notify -->|"handler phát sinh lỗi"| rollback
+    enqueue --> rollback
+    commit -->|"sau commit"| worker
+    worker --> remote
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40
+    linkStyle 4 stroke:#B65A5A
+    linkStyle 5 stroke:#B65A5A

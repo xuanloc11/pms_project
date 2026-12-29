@@ -612,7 +612,7 @@ class ChannelCredentialTests(DomainTestCase):
         self.assertEqual(webhook.status_code, 401, webhook.json)
         result = self.request("post", "/channels/jobs", json={"kind": "pull_bookings"})
         self.assertEqual(result.status_code, 202, result.json)
-        with patch("pms_api.channels.service.ChannexClient") as worker_provider:
+        with patch("pms_api.channels.service.channel_adapter") as worker_provider:
             with self.app.app_context():
                 self.assertEqual(process_jobs(self.tenant_id, 1), 1)
             worker_provider.assert_not_called()

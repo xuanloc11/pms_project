@@ -1,0 +1,25 @@
+flowchart TB
+    caller["1. Application / worker<br/>Gọi revision / feed / ack<br/>hoặc push_availability<br/>và push_restrictions"]:::primary
+    client["2. ChannexClient<br/>Kiểm tra remote ID<br/>Chuyển thao tác PMS<br/>thành request nhà cung cấp"]:::external
+    request["3. _request()<br/>Tạo URL cố định<br/>Header xác thực và JSON<br/>Gửi qua transport.open"]:::external
+    remote["4. Channex API<br/>Hệ thống bên ngoài<br/>Trả HTTP / JSON<br/>hoặc lỗi kết nối"]:::external
+    contract["ChannelAdapter<br/>Protocol mô tả các<br/>thao tác booking / ARI<br/>Không là lớp bọc runtime"]:::contract
+    validated["5. Kết quả kiểm tra<br/>Giới hạn kích thước<br/>Kiểm tra cấu trúc JSON<br/>Đưa dữ liệu về PMS"]:::primary
+    error["ProviderError<br/>Chuẩn hóa lỗi HTTP<br/>Lỗi mạng / phản hồi sai<br/>Cờ retryable phù hợp"]:::error
+    caller --> client
+    client --> request
+    request --> remote
+    remote --> validated
+    validated -->|"kết quả hợp lệ"| caller
+    contract -.->|"đáp ứng hợp đồng"| client
+    request -->|"lỗi HTTP / kết nối"| error
+    validated -->|"lỗi được chuẩn hóa"| error
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40
+    linkStyle 6 stroke:#B65A5A
+    linkStyle 7 stroke:#B65A5A

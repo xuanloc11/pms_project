@@ -27,7 +27,7 @@ def handle_ari_preview(tenant_id):
         credentials = load_credentials(saved)
         if not valid_secret(credentials.get("apiKey")):
             raise ProviderError("credentials_unavailable")
-        client = service.ChannexClient(saved.environment, credentials["apiKey"])
+        client = service.channel_adapter(saved.environment, credentials["apiKey"])
         availability, restrictions = service.ari_snapshot(tenant_id, saved, client, details)
     except ProviderError as error:
         raise ApiError(

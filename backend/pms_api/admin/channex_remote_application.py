@@ -8,10 +8,11 @@ from sqlalchemy import select
 
 from pms_api.auth.application import validate_email
 from pms_api.catalog.application import money_value
+from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..channels.access import authorize_channel_support
-from ..channels.client import ChannexClient, ProviderError, remote_id
+from ..channels.client import ProviderError, remote_id
 from ..channels.credentials import load_credentials, valid_secret
 from ..channels.models import ChannelConnection, ChannelMapping
 from ..channels.service import (
@@ -126,7 +127,7 @@ def account_client(account_id, *, action=None):
             raise ApiError(404, "channex_account_not_found", "Không tìm thấy nguồn Channex này.")
         if not valid_secret(key):
             raise ProviderError("credentials_unavailable")
-        client = ChannexClient(environment, key)
+        client = channel_adapter(environment, key)
         client._pms_environment = environment
         client._pms_action = action
         client._pms_tenant_id = account_tenant

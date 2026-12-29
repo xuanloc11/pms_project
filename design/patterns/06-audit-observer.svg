@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>OBSERVER: AUDIT, THÔNG BÁO VÀ LẬP LỊCH OTA</title>
+<desc>Subscriber chạy đồng bộ, theo thứ tự và cùng giao dịch với nghiệp vụ</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">OBSERVER: AUDIT, THÔNG BÁO VÀ LẬP LỊCH OTA</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Subscriber chạy đồng bộ, theo thứ tự và cùng giao dịch với nghiệp vụ</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,332.5 490,332.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,332.5 478.294,338.155 478.294,326.845" fill="#536477"/>
+<polyline points="850,332.5 910,332.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,332.5 898.294,338.155 898.294,326.845" fill="#536477"/>
+<polyline points="1270,332.5 1330,332.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1330,332.5 1318.29,338.155 1318.29,326.845" fill="#536477"/>
+<polyline points="1510,425 1510,660" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,660 1504.35,648.294 1515.65,648.294" fill="#536477"/>
+<rect x="1401.5" y="603" width="217" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1510" y="622.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">các handler thành công</text>
+<polyline points="1090,425 1090,580 670,580 670,660" fill="none" stroke="#B65A5A" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="670,660 664.345,648.294 675.655,648.294" fill="#B65A5A"/>
+<rect x="786.5" y="550" width="187" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="880" y="569.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#B65A5A">handler phát sinh lỗi</text>
+<polyline points="1510,425 1510,540 440,540 440,752 490,752.5" fill="none" stroke="#B65A5A" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,752.5 478.238,758.037 478.351,746.729" fill="#B65A5A"/>
+<polyline points="1510,845 1510,890 1090,890 1090,940" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,940 1084.35,928.294 1095.65,928.294" fill="#536477"/>
+<rect x="1243.5" y="860" width="113" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1300" y="879.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">sau commit</text>
+<polyline points="910,1032.5 850,1032.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="850,1032.5 861.706,1026.85 861.706,1038.15" fill="#536477"/>
+<rect x="70" y="240" width="360" height="185" rx="14" fill="#FFF5E8" stroke="#B37B30" stroke-width="2"/>
+<text x="250" y="290.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. security.audit()</text>
+<text x="250" y="330.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo AuditLog</text>
+<text x="250" y="358.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Thêm vào session</text>
+<text x="250" y="386.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Publish entry hiện tại</text>
+<rect x="490" y="240" width="360" height="185" rx="14" fill="#FFF5E8" stroke="#B37B30" stroke-width="2"/>
+<text x="670" y="290.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. EventBus.publish()</text>
+<text x="670" y="330.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Bus riêng của app</text>
+<text x="670" y="358.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Duyệt subscriber</text>
+<text x="670" y="386.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">đã đăng ký trong composition</text>
+<rect x="910" y="240" width="360" height="185" rx="14" fill="#FFF5E8" stroke="#B37B30" stroke-width="2"/>
+<text x="1090" y="290.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. notify_audit()</text>
+<text x="1090" y="330.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gọi emit_audit(entry)</text>
+<text x="1090" y="358.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ghi Notification khi</text>
+<text x="1090" y="386.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">đúng sự kiện / người nhận</text>
+<rect x="1330" y="240" width="360" height="185" rx="14" fill="#FFF5E8" stroke="#B37B30" stroke-width="2"/>
+<text x="1510" y="290.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. enqueue_channel_audit()</text>
+<text x="1510" y="330.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Có tenant mới gọi OTA</text>
+<text x="1510" y="358.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ghi / gộp ChannelJob</text>
+<text x="1510" y="386.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc giữ khoảng ARI chờ</text>
+<rect x="490" y="660" width="360" height="185" rx="14" fill="#FDEEEE" stroke="#B65A5A" stroke-width="2"/>
+<text x="670" y="710.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Lỗi subscriber</text>
+<text x="670" y="750.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ngoại lệ về chủ giao dịch</text>
+<text x="670" y="778.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">HTTP lỗi → rollback</text>
+<text x="670" y="806.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Không commit riêng</text>
+<rect x="1330" y="660" width="360" height="185" rx="14" fill="#F3EFF9" stroke="#8062A5" stroke-width="2"/>
+<text x="1510" y="710.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. HTTP thành công</text>
+<text x="1510" y="750.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">finish_transaction()</text>
+<text x="1510" y="778.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Commit nghiệp vụ, audit</text>
+<text x="1510" y="806.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">thông báo và lịch OTA</text>
+<rect x="490" y="940" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="670" y="990.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">7. Channex</text>
+<text x="670" y="1030.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Adapter gửi request</text>
+<text x="670" y="1058.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Retry theo trạng thái job</text>
+<text x="670" y="1086.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Không commit phân tán</text>
+<rect x="910" y="940" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="990.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">6. OTA worker</text>
+<text x="1090" y="1030.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đọc job đã commit</text>
+<text x="1090" y="1058.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lấy adapter qua factory</text>
+<text x="1090" y="1086.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Thực hiện đồng bộ từ xa</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Sơ đồ mô tả HTTP ghi dữ liệu thông thường; một số nhánh có commit_on_error. Bus không gọi mạng; ChannelJob và receipt cho phép worker phục hồi / retry.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/composition.py; events.py; security.py:audit, finish_transaction; channels/service.py</text>
+</svg>

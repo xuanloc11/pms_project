@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>CÁC DESIGN PATTERN PHỐI HỢP TRONG PMS</title>
+<desc>Luồng sử dụng thực tế sau khi nối Strategy, Observer và factory vào backend</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">CÁC DESIGN PATTERN PHỐI HỢP TRONG PMS</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Luồng sử dụng thực tế sau khi nối Strategy, Observer và factory vào backend</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,292.5 490,292.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,292.5 478.294,298.155 478.294,286.845" fill="#536477"/>
+<polyline points="250,385 250,510" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="250,510 244.345,498.294 255.655,498.294" fill="#536477"/>
+<polyline points="670,385 670,510" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="670,510 664.345,498.294 675.655,498.294" fill="#536477"/>
+<rect x="589.5" y="417.5" width="161" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="670" y="437.36" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">cung cấp dịch vụ</text>
+<polyline points="430,602.5 490,602.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,602.5 478.294,608.155 478.294,596.845" fill="#536477"/>
+<polyline points="850,602.5 910,602.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,602.5 898.294,608.155 898.294,596.845" fill="#536477"/>
+<polyline points="1270,602.5 1330,602.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1330,602.5 1318.29,608.155 1318.29,596.845" fill="#536477"/>
+<polyline points="670,695 670,830" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="670,830 664.345,818.294 675.655,818.294" fill="#536477"/>
+<polyline points="670,695 670,775 1090,775 1090,830" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,830 1084.35,818.294 1095.65,818.294" fill="#536477"/>
+<polyline points="1510,695 1510,830" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,830 1504.35,818.294 1515.65,818.294" fill="#536477"/>
+<rect x="1443" y="732.5" width="134" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1510" y="752.36" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">job đã commit</text>
+<polyline points="1270,922.5 1285,922 1285,470 1510,470 1510,510" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,510 1504.35,498.294 1515.65,498.294" fill="#536477"/>
+<rect x="70" y="200" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="250.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Application Factory</text>
+<text x="250" y="290.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">create_app()</text>
+<text x="250" y="318.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo Flask và cấu hình</text>
+<text x="250" y="346.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lắp ghép dịch vụ riêng</text>
+<rect x="490" y="200" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="250.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">compose_services()</text>
+<text x="670" y="290.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">EventBus, OTA factory</text>
+<text x="670" y="318.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ba repository dùng</text>
+<text x="670" y="346.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">db.session theo ngữ cảnh</text>
+<rect x="70" y="510" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="560.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">HTTP / bảo mật</text>
+<text x="250" y="600.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Nhận request</text>
+<text x="250" y="628.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Xác thực, phân quyền</text>
+<text x="250" y="656.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gọi application</text>
+<rect x="490" y="510" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="560.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Application</text>
+<text x="670" y="600.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Điều phối nghiệp vụ</text>
+<text x="670" y="628.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đặt phòng, giá, OTA</text>
+<text x="670" y="656.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Làm chủ luồng xử lý</text>
+<rect x="910" y="510" width="360" height="185" rx="14" fill="#F3EFF9" stroke="#8062A5" stroke-width="2"/>
+<text x="1090" y="560.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Repository</text>
+<text x="1090" y="600.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">runtime().reservations</text>
+<text x="1090" y="628.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">runtime().pricing</text>
+<text x="1090" y="656.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Truy vấn theo tenant</text>
+<rect x="1330" y="510" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="1510" y="560.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">PostgreSQL</text>
+<text x="1510" y="600.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lưu dữ liệu nghiệp vụ</text>
+<text x="1510" y="628.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Audit / Notification</text>
+<text x="1510" y="656.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">ChannelJob và receipt</text>
+<rect x="490" y="830" width="360" height="185" rx="14" fill="#EDF7F0" stroke="#3D7D56" stroke-width="2"/>
+<text x="670" y="880.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Strategy</text>
+<text x="670" y="920.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tính mức giảm giá</text>
+<text x="670" y="948.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">PercentagePromotion</text>
+<text x="670" y="976.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">StayPayPromotion</text>
+<rect x="910" y="830" width="360" height="185" rx="14" fill="#FFF5E8" stroke="#B37B30" stroke-width="2"/>
+<text x="1090" y="880.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Observer</text>
+<text x="1090" y="920.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">audit → EventBus</text>
+<text x="1090" y="948.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ghi thông báo và</text>
+<text x="1090" y="976.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">lập lịch OTA trong DB</text>
+<rect x="1330" y="830" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="1510" y="880.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Factory + Adapter</text>
+<text x="1510" y="920.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Worker / API lấy client</text>
+<text x="1510" y="948.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">qua factory; adapter</text>
+<text x="1510" y="976.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">gọi Channex HTTP</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Repository chưa bao phủ toàn backend. Observer chạy đồng bộ; worker gọi mạng từ job đã lưu. Các dịch vụ được tạo riêng cho từng app, không phải Singleton.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/__init__.py, composition.py, events.py, pricing/engine.py, channels/service.py</text>
+</svg>

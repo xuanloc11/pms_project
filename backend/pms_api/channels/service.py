@@ -8,6 +8,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from pms_api.catalog.application import date_range, money_value
+from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..bookings.models import ReservationRoom
@@ -17,7 +18,7 @@ from ..extensions import db
 from ..pricing.engine import business_date
 from ..security import GLOBAL_ROLES, ApiError, audit, set_context
 from ..subscriptions import enforce_entitlements, entitlement, feature_enabled, lock_tenant
-from .client import ChannexClient, ProviderError, remote_id
+from .client import ProviderError, remote_id
 from .credentials import load_credentials
 from .models import (
     ChannelBookingReview,
@@ -1070,7 +1071,7 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                 authorize_actor(tenant_id, actor_id, operation=job.kind)
                 if not connection or not connection.active:
                     raise ProviderError("channel_inactive")
-                client = ChannexClient(
+                client = channel_adapter(
                     connection.environment, load_credentials(connection)["apiKey"]
                 )
                 if job.kind == "push_ari" and db.session.scalar(
@@ -1095,7 +1096,7 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                     )
                     if not connection or not connection.active:
                         raise ProviderError("channel_inactive")
-                    client = ChannexClient(
+                    client = channel_adapter(
                         connection.environment, load_credentials(connection)["apiKey"]
                     )
                     job = db.session.get(ChannelJob, job_id)

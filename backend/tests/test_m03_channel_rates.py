@@ -42,7 +42,7 @@ class ChannelRatesTests(ApplicationCase):
         self.session.add_all([self.connection, self.mapping, self.room])
         self.stub(rates, "business_date", return_value=date(2026, 1, 5))
         self.stub(rates, "load_credentials", return_value={"apiKey": "fake"})
-        self.client = self.stub(rates, "ChannexClient")
+        self.client = self.stub(rates, "channel_adapter")
         self.plan = dict(
             title="Base",
             currency="VND",

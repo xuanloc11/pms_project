@@ -64,7 +64,7 @@ class ChannelExceptionTests(ChannelTestCase):
     def setUp(self):
         super().setUp()
         provider = patch(
-            "pms_api.channels.exceptions_application.ChannexClient", return_value=self.provider
+            "pms_api.channels.exceptions_application.channel_adapter", return_value=self.provider
         )
         provider.start()
         self.addCleanup(provider.stop)

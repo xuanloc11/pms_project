@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>REPOSITORY: TRUY CẬP DỮ LIỆU QUA HỢP ĐỒNG</title>
+<desc>Ví dụ đặt phòng; pricing và revision có repository tương ứng</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">REPOSITORY: TRUY CẬP DỮ LIỆU QUA HỢP ĐỒNG</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Ví dụ đặt phòng; pricing và revision có repository tương ứng</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,352.5 490,352.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,352.5 478.294,358.155 478.294,346.845" fill="#536477"/>
+<polyline points="850,352.5 910,352.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,352.5 898.294,358.155 898.294,346.845" fill="#536477"/>
+<polyline points="1270,352.5 1330,352.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="1330,352.5 1318.29,358.155 1318.29,346.845" fill="#536477"/>
+<polyline points="1090,445 1090,650" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,650 1084.35,638.294 1095.65,638.294" fill="#536477"/>
+<polyline points="910,742.5 850,742.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="850,742.5 861.706,736.845 861.706,748.155" fill="#536477"/>
+<polyline points="490,742.5 430,742.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="430,742.5 441.706,736.845 441.706,748.155" fill="#536477"/>
+<polyline points="1330,1032.5 1260,1032 1260,895 435,895 435,205 670,205 670,260" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="670,260 664.345,248.294 675.655,248.294" fill="#536477"/>
+<rect x="759.5" y="865" width="176" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="847.5" y="884.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">inject cho kiểm thử</text>
+<rect x="70" y="260" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="310.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. Booking application</text>
+<text x="250" y="350.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">find_reservation()</text>
+<text x="250" y="378.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">totals()</text>
+<text x="250" y="406.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">load_booking_data()</text>
+<rect x="490" y="260" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="310.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. runtime().reservations</text>
+<text x="670" y="350.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">FlaskRuntime lấy dịch vụ</text>
+<text x="670" y="378.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">qua current_app.extensions</text>
+<text x="670" y="406.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc runtime được inject</text>
+<rect x="910" y="260" width="360" height="185" rx="14" fill="#F3EFF9" stroke="#8062A5" stroke-width="2"/>
+<text x="1090" y="295" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. SQLAlchemyReservation</text>
+<text x="1090" y="326" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Repository</text>
+<text x="1090" y="366.18" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đóng gói truy vấn</text>
+<text x="1090" y="394.18" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lọc tenant_id</text>
+<text x="1090" y="422.18" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Khóa khi locked=True</text>
+<rect x="1330" y="260" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1510" y="310.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">ReservationRepository</text>
+<text x="1510" y="350.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Protocol của thao tác</text>
+<text x="1510" y="378.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">find / rows / totals</text>
+<text x="1510" y="406.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">và load_booking_data</text>
+<rect x="70" y="650" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="700.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">6. Kết quả nghiệp vụ</text>
+<text x="250" y="740.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Application nhận model</text>
+<text x="250" y="768.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc dữ liệu tổng hợp</text>
+<text x="250" y="796.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">để tiếp tục xử lý</text>
+<rect x="490" y="650" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="670" y="700.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. PostgreSQL</text>
+<text x="670" y="740.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Truy vấn theo khách sạn</text>
+<text x="670" y="768.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">SELECT FOR UPDATE</text>
+<text x="670" y="796.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">khi cần khóa bản ghi</text>
+<rect x="910" y="650" width="360" height="185" rx="14" fill="#F3EFF9" stroke="#8062A5" stroke-width="2"/>
+<text x="1090" y="700.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. SQLAlchemy session</text>
+<text x="1090" y="740.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Session do composition</text>
+<text x="1090" y="768.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">cung cấp; repository</text>
+<text x="1090" y="796.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">không tự commit</text>
+<rect x="1330" y="940" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1510" y="990.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">use_runtime(fake)</text>
+<text x="1510" y="1030.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Kiểm thử thay phụ thuộc</text>
+<text x="1510" y="1058.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">bằng đối tượng Python</text>
+<text x="1510" y="1086.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Khôi phục khi thoát scope</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Repository được áp dụng ở một phần backend. Nhiều thao tác application vẫn dùng db.session trực tiếp; chủ giao dịch là HTTP hook hoặc worker / CLI.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/bookings/ports.py; bookings/repository.py; bookings/application.py; ports.py</text>
+</svg>

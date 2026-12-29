@@ -51,7 +51,7 @@ class TenantRemoteChannelFixture(DomainTestCase):
         self.readiness, self.async_result = [], False
         self.provider._request.side_effect = self.transport
         factory = patch(
-            "pms_api.channels.remote_application.ChannexClient", return_value=self.provider
+            "pms_api.channels.remote_application.channel_adapter", return_value=self.provider
         )
         self.factory = factory.start()
         self.addCleanup(factory.stop)

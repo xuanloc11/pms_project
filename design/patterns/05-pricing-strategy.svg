@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>STRATEGY: HOÁN ĐỔI THUẬT TOÁN KHUYẾN MÃI</title>
+<desc>Engine lựa chọn ứng viên; Strategy chỉ tính mức giảm cho từng promotion</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">STRATEGY: HOÁN ĐỔI THUẬT TOÁN KHUYẾN MÃI</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Engine lựa chọn ứng viên; Strategy chỉ tính mức giảm cho từng promotion</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,302.5 490,302.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,302.5 478.294,308.155 478.294,296.845" fill="#536477"/>
+<polyline points="850,302.5 910,302.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,302.5 898.294,308.155 898.294,296.845" fill="#536477"/>
+<polyline points="1270,302.5 1330,302.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="1330,302.5 1318.29,308.155 1318.29,296.845" fill="#536477"/>
+<polyline points="1090,395 1090,510 670,510 670,600" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="670,600 664.345,588.294 675.655,588.294" fill="#536477"/>
+<rect x="795" y="480" width="170" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="880" y="499.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">kind khác staypay</text>
+<polyline points="1090,395 1090,510 1510,510 1510,600" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,600 1504.35,588.294 1515.65,588.294" fill="#536477"/>
+<rect x="1230.5" y="480" width="139" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1300" y="499.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">kind = staypay</text>
+<polyline points="670,785 670,845 1090,845 1090,910" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,910 1084.35,898.294 1095.65,898.294" fill="#536477"/>
+<polyline points="1510,785 1510,845 1090,845 1090,910" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,910 1084.35,898.294 1095.65,898.294" fill="#536477"/>
+<polyline points="910,1002.5 430,1002.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="430,1002.5 441.706,996.845 441.706,1008.15" fill="#536477"/>
+<rect x="70" y="210" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="260.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. apply_pricing()</text>
+<text x="250" y="300.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Áp dụng giá theo ngày</text>
+<text x="250" y="328.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">và quy tắc giá</text>
+<text x="250" y="356.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lấy promotion đủ điều kiện</text>
+<rect x="490" y="210" width="360" height="185" rx="14" fill="#EDF7F0" stroke="#3D7D56" stroke-width="2"/>
+<text x="670" y="260.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. promotional_discount()</text>
+<text x="670" y="300.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gọi selector bằng</text>
+<text x="670" y="328.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">policy[&quot;kind&quot;]</text>
+<text x="670" y="356.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Truyền policy và nightly</text>
+<rect x="910" y="210" width="360" height="185" rx="14" fill="#EDF7F0" stroke="#3D7D56" stroke-width="2"/>
+<text x="1090" y="260.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. promotion_strategy()</text>
+<text x="1090" y="300.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">staypay → StayPay</text>
+<text x="1090" y="328.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Các loại phần trăm</text>
+<text x="1090" y="356.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">→ PercentagePromotion</text>
+<rect x="1330" y="210" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1510" y="260.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">PromotionStrategy</text>
+<text x="1510" y="300.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">discount(policy, nightly)</text>
+<text x="1510" y="328.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Trả Decimal</text>
+<text x="1510" y="356.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Hợp đồng thuật toán</text>
+<rect x="490" y="600" width="360" height="185" rx="14" fill="#EDF7F0" stroke="#3D7D56" stroke-width="2"/>
+<text x="670" y="650.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">PercentagePromotion</text>
+<text x="670" y="690.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tổng giá × percent / 100</text>
+<text x="670" y="718.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Làm tròn 4 chữ số</text>
+<text x="670" y="746.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ví dụ: 12,5% × 200 = 25</text>
+<rect x="1330" y="600" width="360" height="185" rx="14" fill="#EDF7F0" stroke="#3D7D56" stroke-width="2"/>
+<text x="1510" y="650.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">StayPayPromotion</text>
+<text x="1510" y="690.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gom đêm theo từng phòng</text>
+<text x="1510" y="718.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Miễn đêm rẻ theo chu kỳ</text>
+<text x="1510" y="746.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ví dụ: 3 trả 2 → giảm 20</text>
+<rect x="910" y="910" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="960.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. Engine chọn kết quả</text>
+<text x="1090" y="1000.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Chọn giảm nhiều nhất</text>
+<text x="1090" y="1028.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">ID phân xử khi bằng nhau</text>
+<text x="1090" y="1056.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Phân bổ và lưu snapshot</text>
+<rect x="70" y="910" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="960.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. Báo giá</text>
+<text x="250" y="1000.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Ba đêm: 100, 20, 80</text>
+<text x="250" y="1028.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Chọn giảm 25 thay vì 20</text>
+<text x="250" y="1056.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tổng còn 175</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Ví dụ hai promotion cùng đủ điều kiện, không có voucher. Voucher có luồng riêng; điều kiện, ưu tiên và phân bổ giảm giá vẫn nằm ở engine / domain.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/pricing/strategies.py; pricing/engine.py:promotional_discount, apply_pricing; pricing/domain.py</text>
+</svg>

@@ -16,6 +16,22 @@ ROOT = Path(__file__).resolve().parents[1] / "pms_api"
 
 
 class ArchitectureTests(unittest.TestCase):
+    def test_only_channel_factory_constructs_the_concrete_adapter(self):
+        for source in ROOT.rglob("*.py"):
+            if source == ROOT / "channels" / "factory.py":
+                continue
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call):
+                    name = (
+                        node.func.id
+                        if isinstance(node.func, ast.Name)
+                        else node.func.attr
+                        if isinstance(node.func, ast.Attribute)
+                        else None
+                    )
+                    with self.subTest(source=source, line=node.lineno):
+                        self.assertNotEqual(name, "ChannexClient")
+
     def test_domain_rules_have_no_framework_persistence_or_application_dependencies(self):
         for source in ROOT.rglob("domain.py"):
             tree = ast.parse(source.read_text(encoding="utf-8"))

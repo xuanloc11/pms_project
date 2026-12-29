@@ -135,7 +135,7 @@ class SupportAccountTests(ApplicationCase):
         self.access = self.stub(remote, "hotel_access")
         self.context = self.stub(remote, "set_context")
         self.stub(remote, "load_credentials", return_value={"apiKey": "x" * 40})
-        self.factory = self.stub(remote, "ChannexClient")
+        self.factory = self.stub(remote, "channel_adapter")
         self.client = self.factory.return_value
         self.entity = dict(
             id=HOTEL,

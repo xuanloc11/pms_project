@@ -353,7 +353,7 @@ class BookingWorkflowTests(TenantRemoteChannelFixture):
         )
         with (
             self.app.app_context(),
-            patch("pms_api.channels.service.ChannexClient", return_value=self.provider),
+            patch("pms_api.channels.service.channel_adapter", return_value=self.provider),
         ):
             self.assertEqual(process_jobs(self.tenant_id, 1), 1)
             set_context(self.owner_id, self.tenant_id)

@@ -1,0 +1,23 @@
+flowchart TB
+    application["1. Booking application<br/>find_reservation()<br/>totals()<br/>load_booking_data()"]:::primary
+    runtime["2. runtime().reservations<br/>FlaskRuntime lấy dịch vụ<br/>qua current_app.extensions<br/>hoặc runtime được inject"]:::primary
+    repository["3. SQLAlchemyReservation<br/>Repository<br/>Đóng gói truy vấn<br/>Lọc tenant_id<br/>Khóa khi locked=True"]:::repository
+    contract["ReservationRepository<br/>Protocol của thao tác<br/>find / rows / totals<br/>và load_booking_data"]:::contract
+    result["6. Kết quả nghiệp vụ<br/>Application nhận model<br/>hoặc dữ liệu tổng hợp<br/>để tiếp tục xử lý"]:::primary
+    database["5. PostgreSQL<br/>Truy vấn theo khách sạn<br/>SELECT FOR UPDATE<br/>khi cần khóa bản ghi"]:::external
+    session["4. SQLAlchemy session<br/>Session do composition<br/>cung cấp; repository<br/>không tự commit"]:::repository
+    fake["use_runtime(fake)<br/>Kiểm thử thay phụ thuộc<br/>bằng đối tượng Python<br/>Khôi phục khi thoát scope"]:::contract
+    application --> runtime
+    runtime --> repository
+    repository -.-> contract
+    repository --> session
+    session --> database
+    database --> result
+    fake -.->|"inject cho kiểm thử"| runtime
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40

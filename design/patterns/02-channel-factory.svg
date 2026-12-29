@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>SIMPLE FACTORY: TẠO OTA ADAPTER TẠI MỘT NƠI</title>
+<desc>Registry chọn builder; mặc định chỉ đăng ký nhà cung cấp channex</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">SIMPLE FACTORY: TẠO OTA ADAPTER TẠI MỘT NƠI</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">Registry chọn builder; mặc định chỉ đăng ký nhà cung cấp channex</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,312.5 490,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,312.5 478.294,318.155 478.294,306.845" fill="#536477"/>
+<polyline points="850,312.5 910,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,312.5 898.294,318.155 898.294,306.845" fill="#536477"/>
+<polyline points="1330,312.5 1270,312.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="1270,312.5 1281.71,306.845 1281.71,318.155" fill="#536477"/>
+<polyline points="1090,405 1090,610" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1090,610 1084.35,598.294 1095.65,598.294" fill="#536477"/>
+<rect x="1035" y="477.5" width="110" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1090" y="497.36" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">đã đăng ký</text>
+<polyline points="910,702.5 850,702.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="850,702.5 861.706,696.845 861.706,708.155" fill="#536477"/>
+<polyline points="490,702.5 430,702.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="430,702.5 441.706,696.845 441.706,708.155" fill="#536477"/>
+<polyline points="1090,405 1090,500 1740,500 1740,850 1510,850 1510,900" fill="none" stroke="#B65A5A" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,900 1504.35,888.294 1515.65,888.294" fill="#B65A5A"/>
+<rect x="1483.5" y="748" width="133" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1550" y="767.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#B65A5A">chưa đăng ký</text>
+<rect x="70" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. API / worker</text>
+<text x="250" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đã xác thực ngữ cảnh</text>
+<text x="250" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đọc cấu hình OTA</text>
+<text x="250" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">environment và API key</text>
+<rect x="490" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="670" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. channel_adapter()</text>
+<text x="670" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lấy runtime().channels</text>
+<text x="670" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">provider mặc định:</text>
+<text x="670" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">channex</text>
+<rect x="910" y="220" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. Factory.create()</text>
+<text x="1090" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tìm builder theo provider</text>
+<text x="1090" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">trong bảng _builders</text>
+<text x="1090" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">được tạo riêng cho app</text>
+<rect x="1330" y="220" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1510" y="270.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">Registry</text>
+<text x="1510" y="310.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">channex → builder</text>
+<text x="1510" y="338.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">register(name, builder)</text>
+<text x="1510" y="366.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Từ chối tên đăng ký trùng</text>
+<rect x="70" y="610" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="660.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">6. Dùng adapter</text>
+<text x="250" y="700.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Application / worker</text>
+<text x="250" y="728.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">gọi property, feed, ARI</text>
+<text x="250" y="756.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc booking revision</text>
+<rect x="490" y="610" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="670" y="660.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. ChannexClient</text>
+<text x="670" y="700.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Builder tạo instance</text>
+<text x="670" y="728.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Kiểm tra environment</text>
+<text x="670" y="756.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">và API key</text>
+<rect x="910" y="610" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="660.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. Gọi builder</text>
+<text x="1090" y="700.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">builder(environment,</text>
+<text x="1090" y="728.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">api_key)</text>
+<text x="1090" y="756.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Trả adapter tương ứng</text>
+<rect x="1330" y="900" width="360" height="185" rx="14" fill="#FDEEEE" stroke="#B65A5A" stroke-width="2"/>
+<text x="1510" y="950.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">ProviderError</text>
+<text x="1510" y="990.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Không có provider:</text>
+<text x="1510" y="1018.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">channel_provider_</text>
+<text x="1510" y="1046.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">unsupported</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Đây là Simple Factory có registry. Thêm provider thật cần adapter và kiểm thử riêng; registry không tự chuyển đổi nghiệp vụ Channex.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/composition.py:channel_adapter; channels/factory.py:ChannelAdapterFactory</text>
+</svg>

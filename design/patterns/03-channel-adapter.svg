@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1300" viewBox="0 0 1800 1300" role="img">
+<title>ADAPTER: CHUYỂN THAO TÁC PMS THÀNH CHANNEX HTTP</title>
+<desc>ChannexClient đáp ứng hợp đồng bằng structural typing của Python Protocol</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="79.9" font-family="Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start" fill="#172C40">ADAPTER: CHUYỂN THAO TÁC PMS THÀNH CHANNEX HTTP</text>
+<text x="70" y="124.62" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#536477">ChannexClient đáp ứng hợp đồng bằng structural typing của Python Protocol</text>
+<polyline points="70,151 1730,151" fill="none" stroke="#CFD9E4" stroke-width="1.5" stroke-linejoin="round"/>
+<polyline points="430,392.5 490,392.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="490,392.5 478.294,398.155 478.294,386.845" fill="#536477"/>
+<polyline points="850,392.5 910,392.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,392.5 898.294,398.155 898.294,386.845" fill="#536477"/>
+<polyline points="1270,392.5 1330,392.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1330,392.5 1318.29,398.155 1318.29,386.845" fill="#536477"/>
+<polyline points="1510,485 1510,610 850,610 850,762 910,762.5" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="910,762.5 898.247,768.057 898.342,756.748" fill="#536477"/>
+<polyline points="910,762.5 850,762 850,575 250,575 250,485" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="250,485 255.655,496.706 244.345,496.706" fill="#536477"/>
+<rect x="481.5" y="543" width="137" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="550" y="562.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">kết quả hợp lệ</text>
+<polyline points="670,840 670,485" fill="none" stroke="#536477" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<polygon points="670,485 675.655,496.706 664.345,496.706" fill="#536477"/>
+<rect x="582.5" y="638" width="175" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="670" y="657.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#536477">đáp ứng hợp đồng</text>
+<polyline points="1090,485 1090,550 1740,550 1740,1022 1690,1022.5" fill="none" stroke="#B65A5A" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1690,1022.5 1701.65,1016.73 1701.76,1028.04" fill="#B65A5A"/>
+<rect x="1459.5" y="718" width="161" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1540" y="737.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#B65A5A">lỗi HTTP / kết nối</text>
+<polyline points="1090,855 1090,895 1510,895 1510,930" fill="none" stroke="#B65A5A" stroke-width="2.5" stroke-linejoin="round"/>
+<polygon points="1510,930 1504.35,918.294 1515.65,918.294" fill="#B65A5A"/>
+<rect x="1209.5" y="865" width="181" height="29" rx="3" fill="white" stroke="white" stroke-width="2"/>
+<text x="1300" y="884.86" font-family="Arial, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#B65A5A">lỗi được chuẩn hóa</text>
+<rect x="70" y="300" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="250" y="350.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">1. Application / worker</text>
+<text x="250" y="390.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gọi revision / feed / ack</text>
+<text x="250" y="418.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc push_availability</text>
+<text x="250" y="446.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">và push_restrictions</text>
+<rect x="490" y="300" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="670" y="350.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">2. ChannexClient</text>
+<text x="670" y="390.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Kiểm tra remote ID</text>
+<text x="670" y="418.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Chuyển thao tác PMS</text>
+<text x="670" y="446.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">thành request nhà cung cấp</text>
+<rect x="910" y="300" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="1090" y="350.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">3. _request()</text>
+<text x="1090" y="390.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Tạo URL cố định</text>
+<text x="1090" y="418.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Header xác thực và JSON</text>
+<text x="1090" y="446.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Gửi qua transport.open</text>
+<rect x="1330" y="300" width="360" height="185" rx="14" fill="#EAF6F7" stroke="#347D83" stroke-width="2"/>
+<text x="1510" y="350.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">4. Channex API</text>
+<text x="1510" y="390.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Hệ thống bên ngoài</text>
+<text x="1510" y="418.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Trả HTTP / JSON</text>
+<text x="1510" y="446.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">hoặc lỗi kết nối</text>
+<rect x="490" y="840" width="360" height="185" rx="14" fill="#F5F7FA" stroke="#718096" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="670" y="890.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">ChannelAdapter</text>
+<text x="670" y="930.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Protocol mô tả các</text>
+<text x="670" y="958.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">thao tác booking / ARI</text>
+<text x="670" y="986.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Không là lớp bọc runtime</text>
+<rect x="910" y="670" width="360" height="185" rx="14" fill="#EEF5FC" stroke="#346A9A" stroke-width="2"/>
+<text x="1090" y="720.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">5. Kết quả kiểm tra</text>
+<text x="1090" y="760.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Giới hạn kích thước</text>
+<text x="1090" y="788.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Kiểm tra cấu trúc JSON</text>
+<text x="1090" y="816.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Đưa dữ liệu về PMS</text>
+<rect x="1330" y="930" width="360" height="185" rx="14" fill="#FDEEEE" stroke="#B65A5A" stroke-width="2"/>
+<text x="1510" y="980.5" font-family="Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle" fill="#172C40">ProviderError</text>
+<text x="1510" y="1020.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Chuẩn hóa lỗi HTTP</text>
+<text x="1510" y="1048.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Lỗi mạng / phản hồi sai</text>
+<text x="1510" y="1076.68" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle" fill="#172C40">Cờ retryable phù hợp</text>
+<text x="70" y="1202.74" font-family="Arial, sans-serif" font-size="21" font-weight="400" text-anchor="start" fill="#3D4C5B">Adapter xử lý giao thức của provider. Worker quyết định retry và quản lý giao dịch; transport giả được dùng khi kiểm thử để tránh gọi Internet.</text>
+<text x="70" y="1267.92" font-family="Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#627385">Nguồn: backend/pms_api/channels/ports.py:ChannelAdapter; channels/client.py:ChannexClient; channels/errors.py</text>
+</svg>

@@ -17,7 +17,7 @@ class ChannexInsightsTests(ChannelTestCase):
         grant_system_access(self, "manager", "admin")
         self.client, self.headers = self.login("manager@test.local")
         provider = patch(
-            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
+            "pms_api.admin.channex_remote_application.channel_adapter", return_value=self.provider
         )
         provider.start()
         self.addCleanup(provider.stop)

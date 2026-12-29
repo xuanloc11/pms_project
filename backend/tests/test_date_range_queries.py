@@ -294,7 +294,7 @@ class DateRangeQueryTests(unittest.TestCase):
                 patch.object(preview, "connection", return_value=saved),
                 patch.object(preview, "load_credentials", return_value={"apiKey": "fixture"}),
                 patch.object(preview, "valid_secret", return_value=True),
-                patch.object(preview.service, "ChannexClient") as client,
+                patch.object(preview.service, "channel_adapter") as client,
                 patch.object(preview.service, "ari_snapshot", return_value=([], [])) as snapshot,
                 patch.object(preview, "db") as database,
             ):

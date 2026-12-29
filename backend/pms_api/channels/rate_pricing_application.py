@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from pms_api.admin.channex_remote_application import query_values
 from pms_api.catalog.application import money_value, parse_date
+from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..catalog.models import DailyPlanRate, DailyRate, RoomRatePlan, RoomType
@@ -17,7 +18,7 @@ from ..core_models import uid
 from ..extensions import db
 from ..pricing.engine import business_date
 from ..security import ApiError, audit
-from .client import ChannexClient, ProviderError, remote_id
+from .client import ProviderError, remote_id
 from .credentials import load_credentials
 from .models import ChannelConnection, ChannelMapping
 from .service import catalog_options
@@ -75,7 +76,7 @@ def target(tenant_id, rate_plan_id, data):
         raise ApiError(409, "channel_room_type_inactive", "Loại phòng PMS đã tạm ngưng.")
     currency = (runtime().state.tenant.settings or {}).get("currency", "VND")
     try:
-        client = ChannexClient(connection.environment, load_credentials(connection)["apiKey"])
+        client = channel_adapter(connection.environment, load_credentials(connection)["apiKey"])
         catalog = catalog_options(connection, client, currency, remote_view=True)
     except ProviderError as error:
         raise ApiError(

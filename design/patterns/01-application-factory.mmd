@@ -1,0 +1,23 @@
+flowchart TB
+    entry["1. create_app()<br/>Nhận environ / env_file<br/>Điểm vào WSGI, CLI<br/>hoặc kiểm thử"]:::primary
+    flask["2. Flask + cấu hình<br/>Tạo Flask(__name__)<br/>load_config()<br/>Đăng ký models"]:::primary
+    compose["3. compose_services()<br/>Tạo bus và subscriber<br/>Tạo OTA factory<br/>Lắp ghép repository"]:::primary
+    services["4. app.extensions<br/>Lưu pms_services<br/>Dịch vụ thuộc app<br/>Không gọi DB / mạng"]:::primary
+    return["7. Trả về app<br/>Request / CLI sử dụng<br/>ứng dụng đã cấu hình<br/>Có thể tạo app thứ hai"]:::primary
+    routes["6. Security / routes<br/>Đăng ký security hooks<br/>Blueprint, CLI<br/>Workspace URL"]:::primary
+    db["5. SQLAlchemy / Migrate<br/>db.init_app(app)<br/>Khởi tạo Flask-Migrate<br/>CORS theo cấu hình"]:::repository
+    runtime["FlaskRuntime<br/>Tra current_app<br/>Lấy đúng pms_services<br/>cho ngữ cảnh hiện tại"]:::contract
+    entry --> flask
+    flask --> compose
+    compose --> services
+    services --> db
+    db --> routes
+    routes --> return
+    runtime -.->|"tra cứu theo app"| services
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40

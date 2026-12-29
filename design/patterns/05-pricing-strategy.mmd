@@ -1,0 +1,24 @@
+flowchart TB
+    engine["1. apply_pricing()<br/>Áp dụng giá theo ngày<br/>và quy tắc giá<br/>Lấy promotion đủ điều kiện"]:::primary
+    discount["2. promotional_discount()<br/>Gọi selector bằng<br/>policy[&quot;kind&quot;]<br/>Truyền policy và nightly"]:::strategy
+    select["3. promotion_strategy()<br/>staypay → StayPay<br/>Các loại phần trăm<br/>→ PercentagePromotion"]:::strategy
+    contract["PromotionStrategy<br/>discount(policy, nightly)<br/>Trả Decimal<br/>Hợp đồng thuật toán"]:::contract
+    percent["PercentagePromotion<br/>Tổng giá × percent / 100<br/>Làm tròn 4 chữ số<br/>Ví dụ: 12,5% × 200 = 25"]:::strategy
+    staypay["StayPayPromotion<br/>Gom đêm theo từng phòng<br/>Miễn đêm rẻ theo chu kỳ<br/>Ví dụ: 3 trả 2 → giảm 20"]:::strategy
+    best["4. Engine chọn kết quả<br/>Chọn giảm nhiều nhất<br/>ID phân xử khi bằng nhau<br/>Phân bổ và lưu snapshot"]:::primary
+    quote["5. Báo giá<br/>Ba đêm: 100, 20, 80<br/>Chọn giảm 25 thay vì 20<br/>Tổng còn 175"]:::primary
+    engine --> discount
+    discount --> select
+    select -.-> contract
+    select -->|"kind khác staypay"| percent
+    select -->|"kind = staypay"| staypay
+    percent --> best
+    staypay --> best
+    best --> quote
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40

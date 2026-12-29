@@ -123,7 +123,7 @@ app = create_app({
     "DATABASE_URL": os.environ["TEST_DATABASE_URL"],
     "DATABASE_MIGRATION_URL": os.environ["TEST_DATABASE_MIGRATION_URL"],
 }, env_file=None)
-with app.app_context(), patch("pms_api.channels.service.utcnow", return_value=datetime.fromisoformat(sys.argv[1])), patch("pms_api.channels.service.ChannexClient", side_effect=AssertionError("ARI cooldown bypassed")):
+with app.app_context(), patch("pms_api.channels.service.utcnow", return_value=datetime.fromisoformat(sys.argv[1])), patch("pms_api.channels.service.channel_adapter", side_effect=AssertionError("ARI cooldown bypassed")):
     print(process_jobs("test-hotel-a", 10))
 """
         result = subprocess.run(

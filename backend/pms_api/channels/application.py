@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 
+from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..catalog.models import RoomType
@@ -14,7 +15,7 @@ from ..core_models import utcnow
 from ..extensions import db
 from ..security import GLOBAL_ROLES, ApiError, audit, set_context
 from ..subscriptions import lock_tenant
-from .client import BASES, ChannexClient, ProviderError, remote_id
+from .client import BASES, ProviderError, remote_id
 from .credentials import encrypt_credentials, load_credentials, storage_available, valid_secret
 from .models import (
     ChannelBooking,
@@ -292,7 +293,7 @@ def handle_catalog(tenant_id):
         credentials = load_credentials(row)
         if not valid_secret(credentials.get("apiKey")):
             raise ProviderError("credentials_unavailable")
-        client = ChannexClient(row.environment, credentials["apiKey"])
+        client = channel_adapter(row.environment, credentials["apiKey"])
         return catalog_options(
             row, client, (runtime().state.tenant.settings or {}).get("currency", "VND")
         )
@@ -368,14 +369,14 @@ def handle_save_config(tenant_id):
             webhook_secret = prior.get("webhookSecret", "")
             if not valid_secret(webhook_secret, 32):
                 webhook_secret = secrets.token_urlsafe(32)
-            ChannexClient(data["environment"], api_key).property(property_id)
+            channel_adapter(data["environment"], api_key).property(property_id)
             ciphertext = encrypt_credentials(
                 tenant_id, data["environment"], property_id, api_key, webhook_secret
             )
             verified_at = utcnow()
         elif reactivated and (not legacy or row.secrets_ciphertext is not None):
             credentials = load_credentials(row)
-            ChannexClient(data["environment"], credentials["apiKey"]).property(property_id)
+            channel_adapter(data["environment"], credentials["apiKey"]).property(property_id)
             verified_at = utcnow()
     except ProviderError as error:
         config_provider_error(error)
@@ -511,7 +512,7 @@ def handle_save_mapping(tenant_id):
         from .service import validate_mapping_target
 
         try:
-            client = ChannexClient(
+            client = channel_adapter(
                 configuration.environment, load_credentials(configuration)["apiKey"]
             )
             validate_mapping_target(

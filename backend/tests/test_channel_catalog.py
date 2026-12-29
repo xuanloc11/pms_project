@@ -23,7 +23,7 @@ class ChannelCatalogTests(ChannelTestCase):
     def setUp(self):
         super().setUp()
         provider_patch = patch(
-            "pms_api.channels.application.ChannexClient", return_value=self.provider
+            "pms_api.channels.application.channel_adapter", return_value=self.provider
         )
         provider_patch.start()
         self.addCleanup(provider_patch.stop)

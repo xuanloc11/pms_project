@@ -88,7 +88,7 @@ class ChannelTestCase(DomainTestCase):
         self.provider.restrictions.side_effect = self.stored_restrictions
         self.provider.availability.side_effect = self.stored_availability
         route_provider = patch(
-            "pms_api.channels.application.ChannexClient", return_value=self.provider
+            "pms_api.channels.application.channel_adapter", return_value=self.provider
         )
         route_provider.start()
         self.addCleanup(route_provider.stop)
@@ -124,7 +124,7 @@ class ChannelTestCase(DomainTestCase):
             db.session.commit()
         self.clear_push_jobs()
         self.patch_provider = patch(
-            "pms_api.channels.service.ChannexClient", return_value=self.provider
+            "pms_api.channels.service.channel_adapter", return_value=self.provider
         )
         self.patch_provider.start()
         self.addCleanup(self.patch_provider.stop)

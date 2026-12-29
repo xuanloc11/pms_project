@@ -7,7 +7,6 @@ are half-open. Voucher quotas are consumed only by a committed new reservation,
 including zero-value redemptions; cancellation does not restore a quota.
 """
 
-from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -20,6 +19,7 @@ from ..security import ApiError
 from .domain import allocate_discount as allocate_discount
 from .domain import eligible_promotion as eligible_promotion
 from .domain import rounded as rounded
+from .strategies import promotion_strategy
 
 CENT = Decimal("0.0001")
 LIMIT = Decimal("999999999999999.9999")
@@ -84,27 +84,7 @@ def money_json(row):
 
 
 def promotional_discount(policy, nightly):
-    if policy["kind"] != "staypay":
-        return rounded(
-            sum((Decimal(n["price"]) for n in nightly), Decimal(0))
-            * Decimal(policy["percent"])
-            / 100
-        )
-    rooms = defaultdict(list)
-    for night in nightly:
-        rooms[night["room"]].append(Decimal(night["price"]))
-    return sum(
-        (
-            sum(
-                sorted(prices)[
-                    : len(prices) // policy["stayN"] * (policy["stayN"] - policy["payM"])
-                ],
-                Decimal(0),
-            )
-            for prices in rooms.values()
-        ),
-        Decimal(0),
-    )
+    return promotion_strategy(policy["kind"]).discount(policy, nightly)
 
 
 def apply_pricing(

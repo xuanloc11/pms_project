@@ -1,0 +1,24 @@
+flowchart TB
+    caller["1. API / worker<br/>Đã xác thực ngữ cảnh<br/>Đọc cấu hình OTA<br/>environment và API key"]:::primary
+    helper["2. channel_adapter()<br/>Lấy runtime().channels<br/>provider mặc định:<br/>channex"]:::primary
+    factory["3. Factory.create()<br/>Tìm builder theo provider<br/>trong bảng _builders<br/>được tạo riêng cho app"]:::primary
+    registry["Registry<br/>channex → builder<br/>register(name, builder)<br/>Từ chối tên đăng ký trùng"]:::contract
+    use["6. Dùng adapter<br/>Application / worker<br/>gọi property, feed, ARI<br/>hoặc booking revision"]:::primary
+    client["5. ChannexClient<br/>Builder tạo instance<br/>Kiểm tra environment<br/>và API key"]:::external
+    builder["4. Gọi builder<br/>builder(environment,<br/>api_key)<br/>Trả adapter tương ứng"]:::primary
+    error["ProviderError<br/>Không có provider:<br/>channel_provider_<br/>unsupported"]:::error
+    caller --> helper
+    helper --> factory
+    registry -.-> factory
+    factory -->|"đã đăng ký"| builder
+    builder --> client
+    client --> use
+    factory -->|"chưa đăng ký"| error
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40
+    linkStyle 6 stroke:#B65A5A

@@ -55,7 +55,7 @@ class ChannelWebhookTests(DomainTestCase):
         return response.json
 
     def work(self, provider):
-        with patch("pms_api.channels.service.ChannexClient", return_value=provider) as factory:
+        with patch("pms_api.channels.service.channel_adapter", return_value=provider) as factory:
             with self.app.app_context():
                 self.assertEqual(process_jobs(self.tenant_id, 1), 1)
             factory.assert_called_once_with("staging", self.config["apiKey"])

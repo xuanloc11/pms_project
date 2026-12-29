@@ -24,10 +24,11 @@ from pms_api.admin.channex_remote_application import (
     verify_property,
 )
 from pms_api.channels.application import connection
+from pms_api.composition import channel_adapter
 from pms_api.ports import runtime
 
 from ..security import ApiError
-from .client import ChannexClient, ProviderError
+from .client import ProviderError
 from .credentials import load_credentials, valid_secret
 from .workflow import WORKFLOW_ACTIONS
 
@@ -40,7 +41,7 @@ def hotel_context(tenant_id):
         key = load_credentials(row).get("apiKey")
         if not valid_secret(key):
             raise ProviderError("credentials_unavailable")
-        client = ChannexClient(row.environment, key)
+        client = channel_adapter(row.environment, key)
         return (row.environment, client, verify_property(client, row.property_id))
     except ProviderError as error:
         provider_error(error)

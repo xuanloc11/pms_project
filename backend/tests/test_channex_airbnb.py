@@ -73,7 +73,7 @@ class AirbnbTests(DomainTestCase):
         self.mapping_pending = False
         self.provider._request.side_effect = self.transport
         provider = patch(
-            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
+            "pms_api.admin.channex_remote_application.channel_adapter", return_value=self.provider
         )
         config = patch.dict(
             self.app.config, {"CHANNEX_MANAGER_API_KEY_STAGING": "fixture-manager-secret"}

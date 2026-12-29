@@ -6,14 +6,18 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from flask import Flask, g
+
 from pms_api.channels.errors import ProviderError
 from pms_api.channels.factory import ChannelAdapterFactory
 from pms_api.channels.policies import AvailabilityPolicy
 from pms_api.channels.workflows import BookingRevisionWorkflow
+from pms_api.composition import compose_services
 from pms_api.events import EventBus
 from pms_api.ports import use_runtime
 from pms_api.pricing.engine import apply_pricing
-from pms_api.pricing.strategies import promotion_strategy
+from pms_api.pricing.strategies import PercentagePromotion, StayPayPromotion, promotion_strategy
+from pms_api.security import audit
 
 
 class EventTests(unittest.TestCase):
@@ -39,7 +43,96 @@ class EventTests(unittest.TestCase):
         later.assert_not_called()
 
 
+class AuditObserverTests(unittest.TestCase):
+    def setUp(self):
+        self.app = Flask(__name__)
+        self.app.extensions["pms_services"] = compose_services()
+
+    def test_audit_delivers_same_entry_in_order_without_committing(self):
+        delivered = []
+        with (
+            self.app.app_context(),
+            patch("pms_api.security.db") as database,
+            patch(
+                "pms_api.notifications_application.emit_audit",
+                side_effect=lambda entry: delivered.append(("notification", entry)),
+            ),
+            patch(
+                "pms_api.channels.service.enqueue_audit",
+                side_effect=lambda entry: delivered.append(("ari", entry)),
+            ),
+        ):
+            g.tenant = SimpleNamespace(id="hotel")
+            entry = audit("reservation.created", "reservation", "booking")
+            self.assertEqual(delivered, [("notification", entry), ("ari", entry)])
+            database.session.add.assert_called_once_with(entry)
+            database.session.commit.assert_not_called()
+            database.session.rollback.assert_not_called()
+
+    def test_system_audit_notifies_without_scheduling_hotel_inventory(self):
+        with (
+            self.app.app_context(),
+            patch("pms_api.security.db"),
+            patch("pms_api.notifications_application.emit_audit") as notify,
+            patch("pms_api.channels.service.enqueue_audit") as enqueue,
+        ):
+            entry = audit("tenant.updated", "tenant", "hotel")
+            notify.assert_called_once_with(entry)
+            enqueue.assert_not_called()
+
+    def test_failed_observer_reaches_caller_and_does_not_commit_or_deliver_later(self):
+        with (
+            self.app.app_context(),
+            patch("pms_api.security.db") as database,
+            patch(
+                "pms_api.notifications_application.emit_audit",
+                side_effect=RuntimeError("notification insert failed"),
+            ),
+            patch("pms_api.channels.service.enqueue_audit") as enqueue,
+        ):
+            g.tenant = SimpleNamespace(id="hotel")
+            with self.assertRaisesRegex(RuntimeError, "notification insert failed"):
+                audit("reservation.created", "reservation", "booking")
+            enqueue.assert_not_called()
+            database.session.commit.assert_not_called()
+
+    def test_custom_subscriber_is_scoped_to_one_application(self):
+        first = self.app.extensions["pms_services"].events
+        second = compose_services().events
+        custom = Mock()
+        first.subscribe(custom)
+        event = SimpleNamespace(tenant_id=None)
+        with patch("pms_api.notifications_application.emit_audit") as notify:
+            second.publish(event)
+            custom.assert_not_called()
+            first.publish(event)
+            custom.assert_called_once_with(event)
+            self.assertEqual(notify.call_count, 2)
+
+
 class ChannelPatternTests(unittest.TestCase):
+    def test_hotel_entry_point_uses_the_injected_factory(self):
+        from pms_api.channels.remote_application import hotel_context
+
+        factory, adapter = Mock(), Mock()
+        factory.create.return_value = adapter
+        connection = SimpleNamespace(environment="staging", property_id="property")
+        with (
+            use_runtime(SimpleNamespace(channels=factory)),
+            patch("pms_api.channels.remote_application.connection", return_value=connection),
+            patch(
+                "pms_api.channels.remote_application.load_credentials",
+                return_value={"apiKey": "fixture-key"},
+            ),
+            patch(
+                "pms_api.channels.remote_application.verify_property", return_value={"id": "property"}
+            ) as verify,
+        ):
+            result = hotel_context("hotel")
+        self.assertEqual(result, ("staging", adapter, {"id": "property"}))
+        factory.create.assert_called_once_with("channex", "staging", "fixture-key")
+        verify.assert_called_once_with(adapter, "property")
+
     def test_worker_import_releases_queue_slot_before_ack_and_keeps_import_options(self):
         from pms_api.channels.service import _run_job
 
@@ -182,6 +275,74 @@ class ChannelPatternTests(unittest.TestCase):
 
 
 class PricingStrategyTests(unittest.TestCase):
+    def test_quote_executes_real_strategies_and_selects_largest_eligible_discount(self):
+        for percent, expected_kind, expected_total in (
+            ("12.5", "advance", "175.0000"),
+            ("5", "staypay", "180.0000"),
+        ):
+            repository = Mock()
+            repository.tenant.return_value = SimpleNamespace(settings={"currency": "VND"})
+            repository.rules.return_value = []
+            repository.promotions.return_value = [
+                SimpleNamespace(
+                    id="advance",
+                    name="Early booking",
+                    kind="advance",
+                    config={
+                        "percent": percent,
+                        "minNights": 1,
+                        "minDaysBefore": 0,
+                        "maxDaysBefore": None,
+                    },
+                ),
+                SimpleNamespace(
+                    id="staypay",
+                    name="Stay 3 pay 2",
+                    kind="staypay",
+                    config={"minNights": 1, "stayN": 3, "payM": 2},
+                ),
+            ]
+            with (
+                self.subTest(percent=percent),
+                use_runtime(SimpleNamespace(pricing=repository)),
+                patch(
+                    "pms_api.pricing.engine.utcnow",
+                    return_value=datetime(2026, 10, 18, tzinfo=timezone.utc),
+                ),
+                patch("pms_api.subscriptions.feature_enabled", return_value=True),
+                patch.object(
+                    PercentagePromotion,
+                    "discount",
+                    autospec=True,
+                    side_effect=PercentagePromotion.discount,
+                ) as percentage,
+                patch.object(
+                    StayPayPromotion,
+                    "discount",
+                    autospec=True,
+                    side_effect=StayPayPromotion.discount,
+                ) as stay_pay,
+            ):
+                quote = apply_pricing(
+                    "hotel",
+                    [
+                        {
+                            "room": "101",
+                            "roomTypeId": "standard",
+                            "date": f"2026-10-{day}",
+                            "price": price,
+                        }
+                        for day, price in ((19, "100"), (20, "20"), (21, "80"))
+                    ],
+                    date(2026, 10, 19),
+                    date(2026, 10, 22),
+                )
+            self.assertEqual(quote["total"], expected_total)
+            self.assertEqual(quote["pricingSnapshot"]["discount"]["kind"], expected_kind)
+            percentage.assert_called_once()
+            stay_pay.assert_called_once()
+            repository.add_redemption.assert_not_called()
+
     def test_percentage_keeps_four_decimal_rounding(self):
         result = promotion_strategy("advance").discount(
             {"percent": "12.5"}, [{"price": "100.0001"}, {"price": "50.0000"}]

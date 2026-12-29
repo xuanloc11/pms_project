@@ -9,6 +9,7 @@ from flask import Flask, g
 
 from pms_api.admin.channex_airbnb_application import airbnb_connection_link, state_signer
 from pms_api.channels.application import manager_source_config
+from pms_api.composition import compose_services
 from pms_api.security import ApiError
 
 PROPERTY = str(UUID(int=1))
@@ -17,6 +18,7 @@ PROPERTY = str(UUID(int=1))
 class ChannelSourceTests(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
+        self.app.extensions["pms_services"] = compose_services()
         self.context = self.app.test_request_context()
         self.context.push()
         self.addCleanup(self.context.pop)

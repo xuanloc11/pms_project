@@ -212,13 +212,7 @@ def audit(event, entity_type, entity_id, details=None):
         ip_source=ip_source,
     )
     db.session.add(entry)
-    from pms_api.notifications_application import emit_audit
-
-    emit_audit(entry)
-    if entry.tenant_id:
-        from .channels.service import enqueue_audit
-
-        enqueue_audit(entry)
+    current_app.extensions["pms_services"].events.publish(entry)
     return entry
 
 

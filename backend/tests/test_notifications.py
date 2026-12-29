@@ -1,17 +1,55 @@
 """Notification delivery shares the business transaction and respects the recipient."""
 
 from datetime import date, timedelta
+from unittest.mock import patch
 from urllib.parse import quote
 
 from sqlalchemy import select, text
 
 from pms_api.extensions import db
 from pms_api.notifications_application import Notification, emit_audit
-from pms_api.security import audit, set_context
+from pms_api.security import ApiError, audit, set_context
 from tests.domain_fixture import DomainTestCase
 
 
 class NotificationTests(DomainTestCase):
+    def test_failed_ari_observer_rolls_back_booking_audit_and_notifications(self):
+        from sqlalchemy import func
+
+        from pms_api.bookings.models import Reservation
+        from pms_api.core_models import AuditLog
+
+        start = date.today()
+        with patch(
+            "pms_api.channels.service.enqueue_audit",
+            side_effect=ApiError(409, "fixture_ari_failure", "Fixture observer failure"),
+        ):
+            result = self.request(
+                "post",
+                "/reservations",
+                {
+                    "guest": "Rolled back guest",
+                    "room": "101",
+                    "sourceId": "direct-a",
+                    "checkIn": start.isoformat(),
+                    "checkOut": (start + timedelta(days=1)).isoformat(),
+                },
+            )
+        self.assertEqual(result.status_code, 409, result.json)
+        self.assertEqual(result.json["error"]["code"], "fixture_ari_failure")
+        self.assertEqual(self.inbox()["unreadCount"], 0)
+        with self.app.app_context():
+            set_context(self.owner_id, self.tenant_id)
+            self.assertEqual(db.session.scalar(select(func.count()).select_from(Reservation)), 0)
+            self.assertEqual(
+                db.session.scalar(
+                    select(func.count())
+                    .select_from(AuditLog)
+                    .where(AuditLog.event == "reservation.created")
+                ),
+                0,
+            )
+
     def test_new_clean_room_does_not_emit_a_completed_cleaning_notification(self):
         result = self.request("post", "/masters/rooms", {"number": "103", "typeId": "rt-a"})
         self.assertEqual(result.status_code, 201, result.json)

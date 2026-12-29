@@ -38,6 +38,7 @@ sys.modules["pms_api.audit_ip"] = ip_fixture
 
 from common import ApiError  # noqa: E402
 from pms_api import core_models, security  # noqa: E402
+from pms_api.events import EventBus  # noqa: E402
 from pms_api.extensions import db  # noqa: E402
 from pms_api.marketing import application, assets, generation  # noqa: E402
 from pms_api.marketing.documents import (  # noqa: E402
@@ -99,6 +100,9 @@ class MarketingTests(unittest.TestCase):
 
         configure_runtime(FlaskRuntime())
         self.app = Flask(__name__)
+        # This isolated host tests audit persistence. Notification and OTA
+        # subscribers are exercised by the full PMS PostgreSQL fixture.
+        self.app.extensions["pms_services"] = types.SimpleNamespace(events=EventBus())
         self.app.config.update(
             TESTING=True,
             APP_ENV="testing",

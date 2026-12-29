@@ -143,7 +143,7 @@ class ChannexChannelTests(DomainTestCase):
         config.start()
         self.addCleanup(config.stop)
         factory = patch(
-            "pms_api.admin.channex_remote_application.ChannexClient", return_value=self.provider
+            "pms_api.admin.channex_remote_application.channel_adapter", return_value=self.provider
         )
         self.factory = factory.start()
         self.addCleanup(factory.stop)

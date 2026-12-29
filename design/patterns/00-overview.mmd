@@ -1,0 +1,27 @@
+flowchart TB
+    app["Application Factory<br/>create_app()<br/>Tạo Flask và cấu hình<br/>Lắp ghép dịch vụ riêng"]:::primary
+    compose["compose_services()<br/>EventBus, OTA factory<br/>Ba repository dùng<br/>db.session theo ngữ cảnh"]:::primary
+    http["HTTP / bảo mật<br/>Nhận request<br/>Xác thực, phân quyền<br/>Gọi application"]:::primary
+    usecase["Application<br/>Điều phối nghiệp vụ<br/>Đặt phòng, giá, OTA<br/>Làm chủ luồng xử lý"]:::primary
+    repo["Repository<br/>runtime().reservations<br/>runtime().pricing<br/>Truy vấn theo tenant"]:::repository
+    db["PostgreSQL<br/>Lưu dữ liệu nghiệp vụ<br/>Audit / Notification<br/>ChannelJob và receipt"]:::external
+    strategy["Strategy<br/>Tính mức giảm giá<br/>PercentagePromotion<br/>StayPayPromotion"]:::strategy
+    observer["Observer<br/>audit → EventBus<br/>Ghi thông báo và<br/>lập lịch OTA trong DB"]:::event
+    ota["Factory + Adapter<br/>Worker / API lấy client<br/>qua factory; adapter<br/>gọi Channex HTTP"]:::external
+    app --> compose
+    app --> http
+    compose -.->|"cung cấp dịch vụ"| usecase
+    http --> usecase
+    usecase --> repo
+    repo --> db
+    usecase --> strategy
+    usecase --> observer
+    db -->|"job đã commit"| ota
+    observer --> db
+    classDef primary fill:#EEF5FC,stroke:#346A9A,color:#172C40
+    classDef strategy fill:#EDF7F0,stroke:#3D7D56,color:#172C40
+    classDef event fill:#FFF5E8,stroke:#B37B30,color:#172C40
+    classDef repository fill:#F3EFF9,stroke:#8062A5,color:#172C40
+    classDef contract fill:#F5F7FA,stroke:#718096,color:#172C40
+    classDef external fill:#EAF6F7,stroke:#347D83,color:#172C40
+    classDef error fill:#FDEEEE,stroke:#B65A5A,color:#172C40
