@@ -1112,6 +1112,7 @@ def handle_add_charge(tenant_id, reservation_id):
     if replay is not None:
         return (replay, 201)
     financial_open(row)
+    require_currency(data, row.currency)
     kind = data.get("type", "service")
     if not isinstance(kind, str) or kind not in {"service", "fee", "tax", "discount"}:
         raise ApiError(422, "invalid_charge", "Loại chi phí không hợp lệ.")
@@ -1313,6 +1314,7 @@ def handle_adjust_closed_stay(tenant_id, reservation_id):
         return (replay, 201)
     if row.status != "CHECKED_OUT":
         raise ApiError(409, "stay_not_closed", "Điều chỉnh kế toán chỉ dùng sau khi checkout.")
+    require_currency(data, row.currency)
     total, _, balance = totals(row)
     if balance != 0:
         raise ApiError(409, "unbalanced_stay", "Lưu trú đã chốt cần được đối soát trước.")

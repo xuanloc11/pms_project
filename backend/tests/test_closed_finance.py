@@ -72,6 +72,34 @@ class ClosedFinanceTests(DomainTestCase):
         self.assertEqual(len(workspace["ledger"]), 3)
         self.assertEqual(self.request("get", "/cashbook").json["summary"]["closing"], "97.0000")
 
+    def test_adjustments_in_another_currency_leave_closed_money_unchanged(self):
+        row, payment_id = self.closed_stay()
+        path = f"/reservations/{row['id']}"
+        adjustments = {
+            "credit": ({"type": "credit", "paymentId": payment_id}, "90.0000"),
+            "debit": ({"type": "debit", "fundId": "fund-a", "methodId": "cash-a"}, "100.0000"),
+        }
+        for index, (kind, (fields, paid)) in enumerate(adjustments.items(), 1):
+            with self.subTest(type=kind):
+                before = self.request("get", path).json
+                data = {**fields, "amount": "10", "reason": "Correction"}
+                key = f"closed-currency-{kind}"
+                rejected = self.request(
+                    "post", path + "/adjustments", {**data, "currency": "USD"}, key=key
+                )
+                self.assertEqual(rejected.status_code, 409, rejected.json)
+                self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+                after = self.request("get", path).json
+                for field in ("charges", "payments", "total", "paid", "balance"):
+                    self.assertEqual(after[field], before[field])
+                self.assertEqual(len(self.request("get", "/workspace").json["ledger"]), index)
+                accepted = self.request(
+                    "post", path + "/adjustments", {**data, "currency": "VND"}, key=key
+                )
+                self.assertEqual(accepted.status_code, 201, accepted.json)
+                self.assertEqual(accepted.json["paid"], paid)
+                self.assertEqual(accepted.json["balance"], "0.0000")
+
     def test_credit_rolls_back_without_cash_and_role_boundary_is_enforced(self):
         row, payment_id = self.closed_stay()
         path = f"/reservations/{row['id']}/adjustments"

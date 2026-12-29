@@ -317,6 +317,25 @@ class BookingIntegrationTests(DomainTestCase):
         )
         self.assertEqual(over.status_code, 409)
 
+    def test_charge_in_another_currency_leaves_the_booking_total_unchanged(self):
+        row = self.make_booking()
+        path = f"/reservations/{row['id']}"
+        charge = {"description": "Late fee", "unitPrice": "40", "type": "fee"}
+        rejected = self.request(
+            "POST", path + "/charges", {**charge, "currency": "USD"}, key="charge-currency-1"
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.json)
+        self.assertEqual(rejected.json["error"]["code"], "currency_mismatch")
+        unchanged = self.request("GET", path).json
+        self.assertEqual(unchanged["charges"], [])
+        self.assertEqual(unchanged["total"], row["total"])
+        self.assertEqual(unchanged["balance"], row["balance"])
+        accepted = self.request(
+            "POST", path + "/charges", {**charge, "currency": "VND"}, key="charge-currency-1"
+        )
+        self.assertEqual(accepted.status_code, 201, accepted.json)
+        self.assertEqual(accepted.json["total"], "240.0000")
+
     def test_payment_and_refund_in_another_currency_leave_money_unchanged(self):
         row = self.make_booking()
         path = f"/reservations/{row['id']}"

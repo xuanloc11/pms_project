@@ -120,7 +120,13 @@ class ApplicationMoneyTests(unittest.TestCase):
         self.assertEqual(entry.user_id, self.actor.id)
 
     def test_money_in_another_currency_is_rejected_before_any_write(self):
+        def adjust_closed_stay():
+            with patch.object(self.stay, "status", "CHECKED_OUT"):
+                booking.handle_adjust_closed_stay("hotel-a", self.stay.id)
+
         handlers = {
+            "booking charge": lambda: booking.handle_add_charge("hotel-a", self.stay.id),
+            "closed stay adjustment": adjust_closed_stay,
             "booking payment": lambda: booking.handle_add_payment("hotel-a", self.stay.id),
             "booking refund": lambda: booking.handle_refund_payment(
                 "hotel-a", self.stay.id, "payment-a"
