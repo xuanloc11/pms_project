@@ -83,7 +83,12 @@ class SQLAlchemyReservationRepository:
             for row in self.rows_for(model, tenant_id, reservation_id):
                 grouped[row.reservation_id].append(row)
             data[model] = grouped
-        data[Guest] = {row.id: row for row in self.rows_for(Guest, tenant_id)}
+        guests = select(Guest).where(Guest.tenant_id == tenant_id)
+        if reservation_id:
+            # One booking needs only its own guests, not the hotel's whole guest book.
+            linked = [row.guest_id for rows in data[ReservationGuest].values() for row in rows]
+            guests = guests.where(Guest.id.in_(linked))
+        data[Guest] = {row.id: row for row in self.session.execute(guests).scalars()}
         audits = select(AuditLog).where(
             AuditLog.tenant_id == tenant_id, AuditLog.entity_type == "reservation"
         )
